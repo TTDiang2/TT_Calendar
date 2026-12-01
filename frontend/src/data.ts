@@ -157,6 +157,18 @@ export function parseDate(s: string): { y: number; m: number; d: number } {
   return { y, m, d }
 }
 
+/**
+ * 'YYYY-MM-DD' → 月键 'YYYY-M'。
+ *
+ * 月份**不补零**，必须和 App 里 monthKey 的格式一致（'2026-1' 而不是 '2026-01'）。
+ * 直接拿日期字符串 slice(0, 7) 会得到补零版本，比较起来永远是 false——
+ * 这种静默失配最难查。
+ */
+export function monthKeyOf(dateStr: string): string {
+  const { y, m } = parseDate(dateStr)
+  return `${y}-${m}`
+}
+
 export function shiftMonthKey(key: string, delta: number): string {
   const { y, m } = parseDate(key + '-01')
   const total = y * 12 + (m - 1) + delta
