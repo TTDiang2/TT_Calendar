@@ -1,11 +1,11 @@
 {
-  "version": "2.5.7",
+  "version": "2.5.8",
   "notes": "",
-  "pub_date": "2026-11-25T09:56:07Z",
+  "pub_date": "2026-12-01T07:28:44Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcGd0Q2lZeUtyTG5qOVRPcHBTekRaYnYyZFBYWVpGMGk1Z0dmcXNjT092dldwYy84TnBuWGxDSlVNRFdJcHVyWHlOUzljdG0wNnVwSDB6Ymo3VUFXZXFXVjVoMTBIRHcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1NjAwNTU1CWZpbGU6VFQgQ2FsZW5kYXJfMi41LjdfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjIuNS43CllqSWY0cnhJUDZERk4rVVp5RUphM1BaRGtPVGFzVk1YWTlDWGozS2VzNUxkWEVaek52SXNxaUhDREpUdFduUEFVSjdQaDNNemk4QlBZUTJBbzNMRURBPT0K",
-      "url": "https://gh-proxy.com/https://github.com/TTDiang2/TT_Calendar/releases/download/v2.5.7/TT-Calendar-Setup-2.5.7.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcGd0Q2lZeUtyTHVHYnMvTkx3cExSem5VLzNLdlVHU0VrSCtZRmlwc3RkT2tFTUlPZWVxU1FQMlNaWEN1K2xCaU4yazFzOVZYQ1FzbEJtODdUclRrMHJNWGphRXF6VUFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTEwMTA0CWZpbGU6VFQgQ2FsZW5kYXJfMi41LjhfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjIuNS44Ck5YditsOVo4SG5JOEx4dGR1Qld5bFVRcElCWXFZZ1VPcnRuQytkUWZyV3FTRUE4ZUFQL0JEcFI4ejlyMDVlcCs2SmxQd3pwNWdrblFaU2xkSVMyYUF3PT0K",
+      "url": "https://gh-proxy.com/https://github.com/TTDiang2/TT_Calendar/releases/download/v2.5.8/TT-Calendar-Setup-2.5.8.exe"
     }
   }
 }
