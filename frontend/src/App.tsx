@@ -27,7 +27,7 @@ import { SettingsDialog } from './components/SettingsDialog'
 import { GuideTour, tourSeen } from './components/GuideTour'
 import { ReminderBanner } from './components/ReminderBanner'
 import { useToday } from './hooks/useToday'
-import { rolloverMonthKey, rolloverSelectedDate } from './lib/day-rollover'
+import { useDayRollover } from './hooks/useDayRollover'
 import { useT, useLang, fmtDate } from './i18n'
 import { fmtDateRange } from './i18n/format'
 import { SYNC_IN_PROGRESS_MARK } from './i18n/dict/fragments/app'
@@ -126,25 +126,9 @@ export default function App() {
   }, [selectedDate, monthKey, mode, today])
 
   // 跨天：让视图自己翻页，而不是等用户发现「今天」停在昨天。
-  //
-  // 只在「当前就停在旧今天」时跟随：翻到 11 月看历史的人不该在零点被拽回来，
-  // 手动点选了别的日期的人也不该被动。
-  const prevToday = useRef(today)
-  useEffect(() => {
-    const prev = prevToday.current
-    if (prev === today) return
-    prevToday.current = today
-
-    setMonthKey((k) => rolloverMonthKey(k, prev, today, mode === 'year'))
-    // 点过「今天」按钮（selectedDate 正好是旧今天）就一起挪；选了别处就不动。
-    setSelectedDate((s) => rolloverSelectedDate(s, prev, today))
-
-    // is_today 由后端下发，手上的快照必须重拉才会变；待办分组/倒计时同理。
-    void qc.invalidateQueries({ queryKey: ['view'] })
-    void qc.invalidateQueries({ queryKey: ['todos'] })
-    void qc.invalidateQueries({ queryKey: ['todoStats'] })
-    void qc.invalidateQueries({ queryKey: ['countdown'] })
-  }, [today, mode, qc])
+  // 只在「当前就停在旧今天」时跟随——翻到 11 月看历史、或手动选了别的日期，
+  // 都不该在零点被动跳走。规则与接线分离，见 hooks/useDayRollover.ts。
+  useDayRollover({ today, mode, setMonthKey, setSelectedDate, qc })
   const { data: monthData, isLoading } = useViewData(
     mode === 'countdown' ? 'month' : mode,
     mode === 'week' || mode === 'day' ? dayAnchor : monthKey,
