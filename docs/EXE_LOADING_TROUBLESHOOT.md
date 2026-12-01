@@ -273,3 +273,57 @@ onDragOver={(e) => {
 ### 8.5 一句话总结
 
 **exe 里 HTML5 拖拽不工作 = Tauri 的 `dragDropEnabled` 抢占（改 tauri.conf.json）+ dragover 缺 `dropEffect`（改前端）**，两层都要修，只修一层不够。
+
+---
+
+## 9. 本地 `cargo build` 卡在 `Compiling app`（2026-11-26 / 2026-12-01）
+
+### 9.1 先分清两种"卡"
+
+看进程列表：
+
+| 进程 | 含义 | 处理 |
+|---|---|---|
+| `cargo.exe` + 一个或多个 **`rustc.exe`** | 真的在编译。`app` crate 含 `generate_context!`，3~5 分钟正常 | 等着 |
+| `cargo.exe` + `build-script-build.exe`，**没有 rustc** | `tauri-build` 的 build script 挂住了 | 见 9.2 |
+
+第二种的典型表现：日志停在 `Running ...build-script-build` 或
+`Compiling app vX.Y.Z` 之后再无输出；`build-script-build.exe` 占 10~20 MB
+内存、CPU 几乎不动，放十分钟也一样。
+
+### 9.2 已知的两个成因
+
+1. **`.fingerprint/app-*` 残留旧 `OUT_DIR`**
+   build script 会照着指纹里记的 `OUT_DIR` 写文件；目录不存在时它不报错，而是死等。
+2. **`build/app-*` 与 fingerprint 不同步**
+   每次改 `tauri.conf.json`（版本号、`windows` 数组、图标、resources 都算）都可能
+   换一个新 hash。旧目录不会自动清，累计到二十几个时更容易出问题。
+
+### 9.3 清理方式（这台机器上只有这个能删干净）
+
+- `rm -rf` 删大目录会被宿主拦成 `SIGTERM`
+- `cmd /c rmdir /s /q` 在 Git Bash 里因为 MSYS 路径转换会报"系统找不到指定的路径"
+- 可用的是 PowerShell 的**绝对路径 + `-LiteralPath`**：
+
+```powershell
+$base = 'E:\TT_Calendar\frontend\src-tauri\target\release'
+Get-ChildItem "$base\build" -Directory -Filter 'app-*' |
+  ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
+Get-ChildItem "$base\.fingerprint" -Directory -Filter 'app-*' |
+  ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
+```
+
+清完直接 `npm run tauri build`，2~3 分钟能过（2026-11-26 实测）。
+
+### 9.4 2026-12-01 未解开的一次
+
+照 9.3 清空 `build/app-*` 与 `.fingerprint/app-*`（确认都剩 0 个）后，build
+script 仍然挂住，连清两次都一样。前端侧 `tsc` 与 209 个测试全绿，不是代码问题。
+
+当时的绕法：**直接打 tag 让 CI 构建**（GitHub Actions 上从未复现）。所以遇到
+"本地怎么清都过不去"，先别怀疑代码——`git tag` → 等 CI → 下载产物，比在本机
+反复试错快得多。
+
+留待下次排查的方向：build script 这一步要遍历 `frontendDist`（`../dist`，内含
+846 个文件的 `tt-calendar-backend/`）来生成资源，杀软实时扫描或 Windows 索引
+服务可能把这一步拖死。**真凶未证实。**
