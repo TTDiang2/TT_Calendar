@@ -13,10 +13,17 @@ export default defineConfig({
       // 副作用，也碰不到 dist/ 里可能存在的 sidecar。
       name: 'clean-assets',
       buildStart() {
-        rmSync(fileURLToPath(new URL('./dist/assets', import.meta.url)), {
-          recursive: true,
-          force: true,
-        })
+        // 删不掉不该让整个构建挂掉。宿主的删除保护、文件仍被上一轮 dev 进程占用、
+        // 杀毒软件正在扫描，都会让 rmSync 抛错或超时；最坏结果只是旧 chunk 多留
+        // 几百 KB 在包里，而构建中断要花十几分钟才能定位到这句。
+        try {
+          rmSync(fileURLToPath(new URL('./dist/assets', import.meta.url)), {
+            recursive: true,
+            force: true,
+          })
+        } catch (err) {
+          this.warn(`清理 dist/assets 失败，旧产物可能混入本次构建：${String(err)}`)
+        }
       },
     },
     react(),
