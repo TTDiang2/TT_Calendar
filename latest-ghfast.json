@@ -1,11 +1,11 @@
 {
-  "version": "2.5.8",
-  "notes": "",
-  "pub_date": "2026-12-01T07:28:44Z",
+  "version": "2.5.9",
+  "notes": "2.5.9 — 更新机制重做：会自己发现新版本，也不会再装坏\n\n【修复】更新完重启打不开（2.5.5 → 2.5.8 的重灾区）\n· 安装包补齐 websockets，不再出现 ImportError 秒退\n· 安装前清空旧 backend 目录，杜绝旧文件残留在 _internal 里\n· 更新时先收掉后端进程再安装，目录才删得掉\n\n【新增】启动就检查更新，运行中每天再查一次，有新版本弹窗提醒\n· 关掉后 24 小时内不再打扰，过期再提一次\n· 日历、待办、插件都在用户目录，升级一律不碰\n\n如果你现在还卡在「后端启动失败」，把\n%LOCALAPPDATA%\\TT Calendar\\backend\\_internal\\websockets\n和 websockets-13.1.dist-info 两个目录删掉即可启动，或直接重跑安装包。",
+  "pub_date": "2026-12-07T10:00:03Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcGd0Q2lZeUtyTHVHYnMvTkx3cExSem5VLzNLdlVHU0VrSCtZRmlwc3RkT2tFTUlPZWVxU1FQMlNaWEN1K2xCaU4yazFzOVZYQ1FzbEJtODdUclRrMHJNWGphRXF6VUFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTEwMTA0CWZpbGU6VFQgQ2FsZW5kYXJfMi41LjhfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjIuNS44Ck5YditsOVo4SG5JOEx4dGR1Qld5bFVRcElCWXFZZ1VPcnRuQytkUWZyV3FTRUE4ZUFQL0JEcFI4ejlyMDVlcCs2SmxQd3pwNWdrblFaU2xkSVMyYUF3PT0K",
-      "url": "https://ghfast.top/https://github.com/TTDiang2/TT_Calendar/releases/download/v2.5.8/TT-Calendar-Setup-2.5.8.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcGd0Q2lZeUtyTGcvY2VnRXlqcHFDUVBJdm10QXNtbnhZL0p4Q0RoRmJkVTRDOXdTOFY2MHdxOHNsVUJQOUtoRlMzMXh0SnFVVFc0b2ZibTNxMDloMXBxZUdsR0pkTFE0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjM3NTgyCWZpbGU6VFQgQ2FsZW5kYXJfMi41LjlfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjIuNS45CjNlT3lVTHZWUitHRFdjS3RBT2czSElHeFBWODVXMHM1UmRuc2JBdElTZ292U0dIbnkxMnlOZkkxbE5GM2hYWlFaT0MvM01keTdMdkR6TnkybTFZZERnPT0K",
+      "url": "https://ghfast.top/https://github.com/TTDiang2/TT_Calendar/releases/download/v2.5.9/TT-Calendar-Setup-2.5.9.exe"
     }
   }
 }
