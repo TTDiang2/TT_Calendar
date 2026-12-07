@@ -443,3 +443,23 @@ update.install()             ← 安装器接管，重启新版本
 **已装机器的临时解法**（不用等新版）：删掉
 `%LOCALAPPDATA%\TT Calendar\backend\_internal\websockets` 与
 `websockets-13.1.dist-info` 两个目录即可启动（实测有效）；或直接重跑一遍安装包。
+
+#### 10.5.2 修好之后怎么验证（别被空目录骗了）
+
+2.5.9 的产物里 `_internal/websockets/` 仍然是**一个空目录**，`dist-info` 也空——
+纯 Python 模块全在 exe 内的 PYZ 归档里，磁盘上只剩个壳。**看到空目录不要
+以为又没打进去**，正确判据只有两个：
+
+```bash
+# 1. exe 里有没有模块名（PYZ 的 TOC 是明文的，不带压缩）
+strings tt-calendar-backend.exe | grep -o "websockets[a-z_.]*" | sort -u | head
+#    修好版能列出 websockets / websockets.asyncio.client / websockets.legacy… 几十个
+
+# 2. 直接跑起来看它活不活（空目录状态下也必须活着）
+TT_CALENDAR_HOME=/tmp/xx ./tt-calendar-backend.exe --port 8793
+#    看到 "Application startup complete" 就说明 PYZ 里的 websockets 压过了那个
+#    空命名空间目录 —— 这正是 2.5.8 崩、2.5.9 不崩的分水岭
+```
+
+顺手能确认 CI 真的装了包：构建日志的 `Successfully installed` 清单里应当出现
+`websockets-15.0.1`（2.5.7/2.5.8 那两次都没有，这就是当时漏装的直接证据）。
