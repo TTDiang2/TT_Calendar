@@ -133,6 +133,15 @@ jobs:
         env:
           NOTES: ${{ github.event.inputs.notes }}
         run: |
+          # 打 tag 触发时 github.event.inputs.notes 是空的，客户端弹窗就会变成
+          # 「发现新版本」但一个字更新说明都没有。用 tag 注释兜底：
+          #   git tag -a v2.5.9 -m "第一行标题" -m "正文…"
+          # 轻量 tag（没有注释）时这里取到空串，行为与以前一致。
+          if [ -z "$NOTES" ]; then
+            # checkout 可能只取了单条提交，tag 对象不一定在本地，先补一次
+            git fetch --force --tags origin >/dev/null 2>&1 || true
+            NOTES=$(git tag -l --format='%(contents)' "${{ steps.ver.outputs.tag }}" 2>/dev/null | head -60 || true)
+          fi
           python scripts/gen_latest_json.py \
             --tag "${{ steps.ver.outputs.tag }}" \
             --stage-dir release \

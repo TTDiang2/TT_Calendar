@@ -19,6 +19,10 @@ a = Analysis(
         'curl_cffi', 'curl_cffi.requests', 'curl_cffi.requests.session',
         # 版本号由 scripts/sync_version.py 在构建前生成
         'tt_calendar._build_version',
+        # websockets 由 uvicorn 的 auto.py 按可用性动态挑选协议实现，静态分析
+        # 只看得见 uvicorn.protocols.websockets.auto 这一层。整包收集，避免
+        # 「CI 装了什么才打什么」这种随环境漂移的打法再次产出残缺后端。
+        *collect_submodules('websockets'),
         # 插件（plugins/*.py）在**运行时**才 import tt_calendar.* 的辅助模块，
         # 静态分析看不到它们 → 打包版里会缺模块。踩过的坑：jisilu 用
         # `tt_calendar.utils.text_utils`，只被插件引用，于是 2.5.x 的 sidecar

@@ -18,18 +18,45 @@ export async function initApiBase(): Promise<void> {
   }
 }
 
-/** 等后端 lifespan 跑完。后端是 onedir，冷启动约 2-3s。 */
-export async function waitForBackend(timeoutMs = 45_000): Promise<boolean> {
+export type BackendWaitResult = 'ready' | 'timeout' | 'exited'
+
+/**
+ * 等后端 lifespan 跑完。后端是 onedir，冷启动约 2-3s。
+ *
+ * 除了 HTTP 轮询，桌面版还会顺带问一句「子进程还活着吗」：打包缺模块、杀软
+ * 拦截这类问题会让进程在几百毫秒内就退出，此时干等 45 秒毫无意义 —— 直接
+ * 返回 'exited'，让启动页提示去看 backend.stderr.log。
+ */
+export async function waitForBackend(timeoutMs = 45_000): Promise<BackendWaitResult> {
   const started = Date.now()
+  let probeAlive: (() => Promise<boolean>) | null = null
+  if (import.meta.env.PROD) {
+    try {
+      const core = await import('@tauri-apps/api/core')
+      if (core.isTauri()) probeAlive = () => core.invoke<boolean>('backend_alive')
+    } catch {
+      // 非桌面环境：只靠 HTTP
+    }
+  }
+
+  let ticks = 0
   while (Date.now() - started < timeoutMs) {
     try {
-      if ((await fetch(`${API_BASE}/health`)).ok) return true
+      if ((await fetch(`${API_BASE}/health`)).ok) return 'ready'
     } catch {
       // 后端还没监听，继续重试
     }
+    // 约 1.5s 探一次进程状态：太频繁没意义，太稀疏又白等
+    if (probeAlive && ++ticks % 5 === 0) {
+      try {
+        if (!(await probeAlive())) return 'exited'
+      } catch {
+        probeAlive = null
+      }
+    }
     await new Promise((resolve) => setTimeout(resolve, 300))
   }
-  return false
+  return 'timeout'
 }
 
 async function get<T>(path: string): Promise<T> {

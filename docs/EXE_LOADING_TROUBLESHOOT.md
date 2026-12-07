@@ -327,3 +327,119 @@ script 仍然挂住，连清两次都一样。前端侧 `tsc` 与 209 个测试�
 留待下次排查的方向：build script 这一步要遍历 `frontendDist`（`../dist`，内含
 846 个文件的 `tt-calendar-backend/`）来生成资源，杀软实时扫描或 Windows 索引
 服务可能把这一步拖死。**真凶未证实。**
+
+### 9.5 2026-12-07 补证：就是 resources 那 846 个文件
+
+用两次对照把 9.4 的猜测坐实了：
+
+| 操作 | 结果 |
+|---|---|
+| `cargo check`（resources 指向 `dist/tt-calendar-backend`，846 文件 / 43 MB） | 420 秒超时被杀，日志停在 `Compiling app` |
+| 把该目录临时移走，让 `resources` 指向不存在的路径 | build script **1 秒内**报 `resource path ... doesn't exist` 并退出 |
+| 临时把 `resources` 改成 `[]`，其余不动 | **2 分 43 秒** `Finished dev profile` |
+
+结论：卡点在 build script 遍历/哈希 `resources` 那 43 MB 的 onedir 产物，与
+Rust 代码无关。想在本机验证 Rust 改动时，可以临时把 `tauri.conf.json` 的
+`bundle.resources` 改成 `[]`（**记得改回来**），`cargo check` 就能正常跑完；
+真要出安装包还是交给 CI。
+
+## 10. 2.5.8 升级后后端 ImportError：`websockets` namespace 包事故（2026-12-07）
+
+### 10.1 现象
+
+在装着 2.5.5 的机器上，走应用内「检查更新 → 下载并安装 → 重启」，重启后卡在启动页：
+
+```
+后端启动失败 / Backend failed to start
+无法连接本地服务（http://127.0.0.1:8765）……
+```
+
+`data/backend.log` 里**一个字都没有**（最后一条还是升级前的），Tauri 日志却明明有一行
+`backend spawned on port 8765: ...\AppData\Local\TT Calendar\backend\tt-calendar-backend.exe`
+——即进程拉起来了，几百毫秒内就自己死了。
+
+### 10.2 直接证据
+
+手动跑安装目录里的后端，立刻复现：
+
+```
+ImportError: cannot import name '__version__' from 'websockets' (unknown location)
+[PYI-xxxx:ERROR] Failed to execute script 'main' due to unhandled exception!
+```
+
+三份产物对照（同一晚同一台机器）：
+
+| 来源 | exe 体积 | 结果 |
+|---|---|---|
+| 安装目录（CI 打的 2.5.8） | 4.0 MB | ❌ ImportError |
+| `dist/tt-calendar-backend`（本地 11-25 构建） | 9.7 MB | ✅ 正常 |
+| 仓库根 `tt-calendar-backend/`（同上，平铺副本） | 9.7 MB | ✅ 正常 |
+
+### 10.3 根因（三层叠加，缺一不炸）
+
+1. **CI 打包缺 websockets**
+   `requirements.txt` 只写了 `uvicorn`，而标准安装的 uvicorn **不带** `websockets`。
+   CI 日志里两次构建的 `Successfully installed` 清单都没有它；开发机上有（被别的包
+   带进来），所以本地打得出来、CI 打不出来。uvicorn 0.54 的
+   `protocols/websockets/auto.py` 是**运行时探测**，PyInstaller 的静态分析看不穿，
+   于是缺失不会让构建失败，只在用户机器上炸。
+
+2. **覆盖安装残留旧文件**
+   2.5.8 的安装目录里有 **873 个文件**，其中 **167 个是 11-20 的旧版残留**
+   （`1.12` 那版 backend 是 706 个文件）。NSIS 只覆盖同名文件，不删旧版独有文件。
+   残留里就有 `_internal/websockets/speedups.pyd` 和 `websockets-13.1.dist-info`，
+   而**没有任何 `__init__.py`**。
+
+3. **Python 把那个目录当成了 namespace 包**
+   `import websockets` 时，`_internal/websockets/` 目录存在但缺 `__init__.py`
+   → 得到 `__path__` 却没有 `__version__`（`(unknown location)`）
+   → uvicorn 的探测认为 websockets 可用 → `websockets_sansio_impl` 执行
+   `from websockets import __version__` → ImportError → 进程退出。
+
+**为什么 2.5.7 装着没事**：全新安装目录里没有那个残留目录，`import websockets`
+直接 `ModuleNotFoundError`，uvicorn 的 `try/except ImportError` 正常兜底。
+**只有"从有 websockets 残留的旧版升级上来"才触发。** 这也解释了为什么它像随机故障。
+
+### 10.4 现场判别（30 秒）
+
+```bash
+# 1. 安装目录的 backend 是不是明显偏小（正常 ~9.7 MB）
+ls -l "$LOCALAPPDATA/TT Calendar/backend/tt-calendar-backend.exe"
+
+# 2. 有没有旧版残留：目录里的文件数分布
+find "$LOCALAPPDATA/TT Calendar/backend" -type f -printf "%TY-%Tm-%Td\n" | sort | uniq -c
+
+# 3. 有没有半残的 websockets 目录（只有 pyd、没有 __init__.py 就是它）
+ls "$LOCALAPPDATA/TT Calendar/backend/_internal/websockets"
+```
+
+### 10.5 修复
+
+| 层 | 改动 | 文件 |
+|---|---|---|
+| 打包 | 显式依赖 `websockets>=13.0,<16` + `collect_submodules('websockets')` | `requirements.txt`、`tt-calendar-backend.spec` |
+| 安装器 | `NSIS_HOOK_PREINSTALL` 里 `RMDir /r "$INSTDIR\backend"` | `frontend/src-tauri/nsis/hooks.nsh`、`tauri.conf.json` |
+| **更新时序** | `prepare_for_update` 命令 + 前端改为 `download()` → 收后端 → `install()` | `src-tauri/src/lib.rs`、`lib/update-flow.ts` |
+| 可观测性 | 后端 stderr 落盘 `data/backend.stderr.log`；新增 `backend_alive` 命令让前端秒退即报错 | `src-tauri/src/lib.rs`、`api/client.ts`、`main.tsx` |
+
+#### 10.5.1 为什么光加 NSIS 钩子不够（更新时序）
+
+`RMDir /r "$INSTDIR\backend"` 只有在**没有进程锁着那个目录**时才删得掉，而 onedir
+后端的 `current_dir` 就是 `$INSTDIR\backend`——应用的子进程一直站在要删的目录里。
+于是必须让前端把顺序改成：
+
+```
+update.download(progress)   ← 下载完整包（几十秒，这期间应用还能用）
+        ↓
+invoke('prepare_for_update') ← kill 后端并等它真的退出（最长 5s）
+        ↓
+update.install()             ← 安装器接管，重启新版本
+```
+
+`downloadAndInstall()` 是黑盒，做不到中间插一步，所以两个入口（启动弹窗、设置页）
+都改走 `frontend/src/lib/update-flow.ts` 的 `downloadThenInstall()`。
+**下载必须在收后端之前**：先杀后下，一旦断网就只剩一个连不上后端的空壳。
+
+**已装机器的临时解法**（不用等新版）：删掉
+`%LOCALAPPDATA%\TT Calendar\backend\_internal\websockets` 与
+`websockets-13.1.dist-info` 两个目录即可启动（实测有效）；或直接重跑一遍安装包。

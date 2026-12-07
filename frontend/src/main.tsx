@@ -34,7 +34,7 @@ const bootStyle: React.CSSProperties = {
   fontFamily: 'system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif',
 }
 
-function BootScreen({ error }: { error?: string }) {
+function BootScreen({ error, hint }: { error?: string; hint?: string }) {
   return (
     <div style={bootStyle}>
       <div style={{ width: 420, maxWidth: '90vw', textAlign: 'center' }}>
@@ -47,6 +47,11 @@ function BootScreen({ error }: { error?: string }) {
               后端启动失败 / Backend failed to start
             </h1>
             <p style={{ fontSize: 13, lineHeight: 1.8, opacity: 0.75, margin: 0 }}>{error}</p>
+            {hint && (
+              <p style={{ fontSize: 11, lineHeight: 1.7, opacity: 0.55, margin: '10px 0 0', whiteSpace: 'pre-line' }}>
+                {hint}
+              </p>
+            )}
             <button
               type="button"
               onClick={() => window.location.reload()}
@@ -100,10 +105,17 @@ root.render(<BootScreen />)
 
 async function bootstrap() {
   await initApiBase()
-  if (!(await waitForBackend())) {
+  const result = await waitForBackend()
+  if (result !== 'ready') {
+    const exited = result === 'exited'
     root.render(
       <BootScreen
-        error={`无法连接本地服务（${getApiBase()}）。请确认后端已启动，或查看日志：%APPDATA%\\TT Calendar\\data\\backend.log`}
+        error={exited
+          ? '后端进程启动后立即退出 / Backend process exited right after start'
+          : `无法连接本地服务（${getApiBase()}）/ Cannot reach local service`}
+        hint={`日志 / Logs: %APPDATA%\\TT Calendar\\data\\backend.stderr.log\n${exited
+          ? '若日志里有 ImportError，说明安装目录不完整。请到这个地址下载最新安装包覆盖安装：\nhttps://github.com/TTDiang2/TT_Calendar/releases/latest\n你的日历数据不受影响。\n\nIf it says ImportError, the install folder is incomplete. Download the latest installer and run it again — your data is untouched.'
+          : '请确认没有其他程序占用端口，或重启应用。\nCheck that nothing else is holding the port, then restart.'}`}
       />,
     )
     return

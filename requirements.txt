@@ -4,6 +4,13 @@
 # 库项目不该设上界（会挡住下游），应用项目应该。
 fastapi>=0.115.0,<1.0
 uvicorn>=0.32.0,<1.0
+# 必须显式声明：uvicorn 的标准安装不带 websockets，而 0.52+ 的
+# protocols/websockets/auto.py 改用 importlib 探测「有没有 websockets」来决定
+# 协议实现。CI 干净环境里没装 → PyInstaller 打不进 → 安装目录只要残留一个旧版
+# 的 _internal/websockets 目录（无 __init__.py），就会被当成可用的 namespace 包，
+# 导入 websockets_sansio_impl 时 `from websockets import __version__` 直接
+# ImportError，后端秒退，用户只看到「后端启动失败」。2.5.8 升级事故即此。
+websockets>=13.0,<16
 pydantic>=2.9.0,<3.0
 # UploadFile 端点必需：缺失时 FastAPI 在导入期就 RuntimeError
 python-multipart>=0.0.12,<0.1

@@ -51,6 +51,9 @@ ms_todo_export.csv
 *.pid
 *_pid.txt
 *.tmp
+# 隔离验证用的 PyInstaller 输出（--distpath/--workpath 指到这里，避免动 dist/）
+.tmp-build/
+.tmp-dist/
 
 # ---- Tooling / editor ----
 .codegraph/

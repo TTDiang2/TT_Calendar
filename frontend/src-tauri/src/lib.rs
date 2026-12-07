@@ -123,6 +123,20 @@ fn spawn_backend(
     plugins: &Path,
     job: isize,
 ) -> std::io::Result<Child> {
+    // 后端 stderr 必须落盘。PyInstaller 在 Python 解释器起来之前就崩（最典型是
+    // import 阶段的 ImportError）时，后端自己的 data/backend.log 根本没机会初始化，
+    // 之前又把 stderr 丢进 null —— 现场只剩前端一句「后端启动失败」，查无可查。
+    // 2.5.8 的 websockets namespace 包事故就是这么被藏了整整一周的。
+    let stderr_path = home.join("data").join("backend.stderr.log");
+    let _ = std::fs::create_dir_all(home.join("data"));
+    let stderr_sink = match std::fs::File::create(&stderr_path) {
+        Ok(f) => std::process::Stdio::from(f),
+        Err(e) => {
+            log::warn!("cannot open backend.stderr.log: {e}");
+            std::process::Stdio::null()
+        }
+    };
+
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("--port")
         .arg(port.to_string())
@@ -133,7 +147,7 @@ fn spawn_backend(
         .creation_flags(CREATE_NO_WINDOW)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null());
+        .stderr(stderr_sink);
 
     let child = cmd.spawn()?;
     if job != 0 {
@@ -143,6 +157,66 @@ fn spawn_backend(
         }
     }
     Ok(child)
+}
+
+/// 后端进程是否还活着。
+///
+/// 前端在等 `/health` 的循环里顺带轮询它：进程秒退（打包缺模块、杀软拦截）
+/// 就没必要把 45 秒超时耗完，可以立刻给出错误并引导看 backend.stderr.log。
+#[tauri::command]
+fn backend_alive(state: tauri::State<'_, BackendState>) -> bool {
+    let mut guard = match state.child.lock() {
+        Ok(g) => g,
+        Err(_) => return true,
+    };
+    match guard.as_mut() {
+        // 开发模式 / spawn 失败时没有子进程句柄，交给 HTTP 探测决定
+        None => true,
+        Some(child) => !matches!(child.try_wait(), Ok(Some(_))),
+    }
+}
+
+/// 安装更新前，先把后端进程收干净。
+///
+/// 为什么必须做：NSIS 的 PREINSTALL 钩子要 `RMDir /r "$INSTDIR\backend"`，而 onedir
+/// 后端的 `current_dir` 就是那个目录——只要进程还活着，Windows 就锁着它，目录删不掉。
+/// 删不掉的残留正是 2.5.8 那次 `ImportError: cannot import name '__version__' from
+/// 'websockets'` 的土壤（旧版独有文件留在 `_internal/` 里，污染模块解析）。
+///
+/// 时序：前端先 `download()` 下载完，再调这里，最后 `install()`。**不能提前调**，
+/// 否则下载失败时应用就只剩个死后端，用户只能重启。
+#[tauri::command]
+fn prepare_for_update(state: tauri::State<'_, BackendState>) -> bool {
+    let mut guard = match state.child.lock() {
+        Ok(g) => g,
+        Err(_) => return false,
+    };
+    let Some(child) = guard.as_mut() else {
+        // 开发模式：后端不在我们的 Job 里，交给安装器
+        return true;
+    };
+    if child.kill().is_err() {
+        log::warn!("prepare_for_update: kill backend failed");
+    }
+    // 等它真的退出再放行，最长 5 秒。返回 false 表示没能收干净——
+    // 前端不拦（安装器还有一次机会），但日志里要留痕。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return true,
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Ok(None) => {
+                log::warn!("prepare_for_update: backend still alive after 5s");
+                return false;
+            }
+            Err(e) => {
+                log::warn!("prepare_for_update: try_wait failed: {e}");
+                return false;
+            }
+        }
+    }
 }
 
 #[tauri::command]
@@ -336,7 +410,9 @@ pub fn run() {
         )
         .invoke_handler(tauri::generate_handler![
             backend_base_url,
+            backend_alive,
             restart_app,
+            prepare_for_update,
             set_ui_zoom
         ])
         .setup(|app| {
