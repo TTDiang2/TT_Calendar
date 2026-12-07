@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { Download, Loader2, RefreshCw, RotateCcw } from 'lucide-react'
 import type { Update } from '@tauri-apps/plugin-updater'
 import { activeLang } from '../i18n'
+import { downloadThenInstall } from '../lib/update-flow'
 
 const zh = () => activeLang().startsWith('zh')
 
@@ -126,19 +127,12 @@ export function UpdateSection() {
     const update = updateRef.current
     if (!update) return
     setPhase({ kind: 'downloading', pct: null })
-    let total = 0
-    let got = 0
     try {
-      await update.downloadAndInstall((event) => {
-        if (event.event === 'Started') {
-          total = event.data.contentLength ?? 0
-          setPhase({ kind: 'downloading', pct: total ? 0 : null })
-        } else if (event.event === 'Progress') {
-          got += event.data.chunkLength
-          setPhase({ kind: 'downloading', pct: total ? Math.min(100, Math.round((got / total) * 100)) : null })
-        } else {
-          setPhase({ kind: 'downloading', pct: 100 })
-        }
+      // 与启动弹窗共用同一条流水线：下载完先收掉后端，再交给安装器。
+      // 不这么做，NSIS 的 PREINSTALL 删不掉 backend 目录（进程锁着），残留会
+      // 把下一次启动带进 ImportError——2.5.8 的事故就是这条链。
+      await downloadThenInstall(update, {
+        onProgress: (pct) => setPhase({ kind: 'downloading', pct }),
       })
       setPhase({ kind: 'ready' })
     } catch (e) {

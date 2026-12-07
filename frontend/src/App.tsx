@@ -26,6 +26,7 @@ import {
 import { SettingsDialog } from './components/SettingsDialog'
 import { GuideTour, tourSeen } from './components/GuideTour'
 import { ReminderBanner } from './components/ReminderBanner'
+import { UpdatePrompt } from './components/UpdatePrompt'
 import { useToday } from './hooks/useToday'
 import { useDayRollover } from './hooks/useDayRollover'
 import { useT, useLang, fmtDate } from './i18n'
@@ -605,6 +606,7 @@ export default function App() {
         />
       )}
       {showTour && <GuideTour onDone={() => setShowTour(false)} />}
+      <UpdatePrompt />
     </div>
   )
 }
