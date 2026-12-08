@@ -287,14 +287,18 @@ export function PluginManager() {
                   </div>
                 ) : (
                   <div className="flex flex-shrink-0 items-center gap-1">
-                    <button
-                      onClick={() => setPending(item)}
-                      disabled={installMut.isPending}
-                      className="inline-flex items-center gap-1 rounded-md bg-blue-500 px-2.5 py-1 text-[11px] text-white hover:bg-blue-600 disabled:opacity-40"
-                    >
-                      <Download size={11} />
-                      {item.update_available ? c.updateAction : c.install}
-                    </button>
+                    {/* 已安装且是最新版就别再摆一个蓝色「安装」按钮：徽标写着「已安装」、
+                        按钮写着「安装」，用户只会以为这插件没装上。有更新/本地改过才露出按钮。 */}
+                    {(!item.installed || item.update_available || item.local_modified) && (
+                      <button
+                        onClick={() => setPending(item)}
+                        disabled={installMut.isPending}
+                        className="inline-flex items-center gap-1 rounded-md bg-blue-500 px-2.5 py-1 text-[11px] text-white hover:bg-blue-600 disabled:opacity-40"
+                      >
+                        <Download size={11} />
+                        {item.update_available || item.local_modified ? c.updateAction : c.install}
+                      </button>
+                    )}
                     {item.installed && (
                       <button
                         onClick={() => setConfirmRemove(item.source_id)}
