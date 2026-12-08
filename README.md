@@ -104,7 +104,7 @@ And **every line of source is in this repo — 100 % modifiable.** Don't like so
 Same todos, another arrangement, another job: clear the backlog in list, decide what's next in
 matrix, push a project in kanban, estimate in gantt, keep them in sight as stickies.
 
-### Create · search · subscribe · plugins
+### Create · search · subscribe
 
 | New entry (double-click a day: schedule / coloring / todo in one dialog) | Right-click menu |
 |---|---|
@@ -114,9 +114,30 @@ matrix, push a project in kanban, estimate in gantt, keep them in sight as stick
 |---|---|
 | ![Subscription dialog](docs/images/订阅.png) | ![Event search](docs/images/搜索.png) |
 
-| Plugin marketplace | Settings · multi-device sync (private GitHub / Gitee repo) |
+### Plugins: install two, and the calendar gains two more worlds
+
+The marketplace lives in Settings — install, update, uninstall in one click. A source *is* a plugin:
+a single `.py` file. Take the ones you want; skipping them changes nothing about the app.
+
+| Plugin marketplace (install / update in-app) | Settings · multi-device sync (private GitHub / Gitee repo) |
 |---|---|
 | ![Plugin manager](docs/images/插件管理.png) | ![Sync settings](docs/images/数据同步.png) |
+
+Install them and the same month view reads like this:
+
+| Investing.com · economic calendar (US + China, 3-star and up) | Jisilu · convertible bonds (subscribe / list / convert / last trading day) |
+|---|---|
+| ![Plugin: investing calendar](docs/images/插件-投资日历.png) | ![Plugin: convertible bonds](docs/images/插件-可转债.png) |
+
+> **Left: macro data lands on the grid.** Only 3-star-and-above releases show up, coloured by country;
+> open a day and the right drawer lists every release — time, actual, forecast, previous.
+> No second tab, no finance site.
+>
+> **Right: the dates that matter for convertible bonds.** When a new bond opens for subscription,
+> when it lists, when it hits the last conversion day, when the downward-revision meeting is —
+> all on the grid, each with its bond code.
+>
+> Both write only to your local database; nothing is uploaded. Refresh on demand or on a schedule.
 
 ---
 
