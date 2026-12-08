@@ -1,11 +1,11 @@
 {
-  "version": "2.6.0",
-  "notes": "2.6.0 — 版本号递增版，专门用来验证自动更新\n\n这一版没有新功能，也没有修 bug。存在的唯一目的，是给 2.5.9 一个「比自己更高」的版本\n可以检测到，从而把自动更新这条链路真跑一遍。\n\n如果你是从 2.5.9 收到弹窗点进来的，说明这次改动全部生效了：\n· 启动后能自己发现新版本，不用再去设置页翻\n· 下载完成后先收掉后端进程，安装器才删得动旧目录\n· 装完能正常重启（2.5.8 那次「后端启动失败」已经不会再出现）\n\n验证完之后，下一个真正有内容的版本会正常带上功能更新。",
-  "pub_date": "2026-12-08T02:34:53Z",
+  "version": "3.0.0",
+  "notes": "3.0.0 — 正式版：从「能用的日历」到「能装能升级的应用」\n\n【产品化】\n· 三种安装形态：安装版 / MSI / 便携版，全部自动构建\n· 应用内自动更新：三级更新源 + 安装包签名校验，启动即自检，有新版才弹窗\n· 插件市场：订阅源一键安装，官方与第三方双轨\n· 一键导出诊断包；每日自动热备份，保留 14 天\n\n【订阅与同步】\n· 订阅源彻底插件化，放进 plugins 目录即注册\n· 多端同步新增 Gitee 通道，境内直连不需要代理\n\n【界面】\n· 五视图重做：周计划板 / 日书脊+议程 / 四象限矩阵 / 泳道看板 / 排期甘特\n· 主题配色语义化，无边框自绘标题栏，统一动效\n· 新增 zh-Hant / fr / es / ru 四套语言\n\n【修掉的真问题】\n· Win10 灰竖条与拖拽掉帧：去掉 SetWindowRgn 强裁，改透明窗口 + CSS 圆角\n· 升级后后端起不来：补齐 websockets、安装前清空旧 backend、更新时序改为\n  「下载 → 收后端 → 安装」，并让后端 stderr 落盘\n· 日历不自己翻页：「今天」变成活口，跨零点自动翻页\n· 深色任务栏图标隐身\n\n数据都在 %APPDATA%\\TT Calendar，升级一律不碰。",
+  "pub_date": "2026-12-08T05:43:45Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcGd0Q2lZeUtyTHBqcDdFb1lyK1I5R1U2RVpVRVBFTHJHemp2TDRaZ1VKMFhuTG4xenhWYUJuM3ZTYi8zV2ZsaUlQMjVrcmRsWUw4T0cyNkFzaG1WNlRCa056Znp2RHdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Njk3MjcxCWZpbGU6VFQgQ2FsZW5kYXJfMi42LjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjIuNi4wCmlTc0JXMGd1NWFZUHZTN3kyUVpnQUpYWHJWOE1nTEdjY05uRWoyTnFMd0JmeXp6cG1PNlVndjNnank0YzdtWXRSWnRReWR4bys4WG5kY2RtRDZjSUN3PT0K",
-      "url": "https://gh-proxy.com/https://github.com/TTDiang2/TT_Calendar/releases/download/v2.6.0/TT-Calendar-Setup-2.6.0.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcGd0Q2lZeUtyTGoxT1BYQk1WNHZqUG9ETDdZL1BZMFdhZkxvT3FYenM4Wk5pbGJTWkFjSGZTZGFtTE90V1g2QUo4VEVMNDdJMWFmbHA5M2lsTjBpYnJzdUVhMUl3UEFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NzA4NjAxCWZpbGU6VFQgQ2FsZW5kYXJfMy4wLjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMC4wCkR3b1hwT1J3TGxYVjRFdmdTVDZWMk5FL21mRGYvOGNUaU96cjlMNzZqY2RMM2hIL3ZRd09PeUxGbFVDQUVqSTVYTXlvR3ZHYkN1c3JXanhrTjBDSUJ3PT0K",
+      "url": "https://gh-proxy.com/https://github.com/TTDiang2/TT_Calendar/releases/download/v3.0.0/TT-Calendar-Setup-3.0.0.exe"
     }
   }
 }
