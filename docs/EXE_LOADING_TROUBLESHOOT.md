@@ -463,3 +463,45 @@ TT_CALENDAR_HOME=/tmp/xx ./tt-calendar-backend.exe --port 8793
 
 顺手能确认 CI 真的装了包：构建日志的 `Successfully installed` 清单里应当出现
 `websockets-15.0.1`（2.5.7/2.5.8 那两次都没有，这就是当时漏装的直接证据）。
+
+#### 10.5.3 实机验证记录（2026-12-08，2.5.5 → 2.5.9 应用内升级）
+
+之前 10.5 的三层修复里，**NSIS 钩子只能静态核对、没法静态验证**（安装包是 solid LZMA，
+`strings` 搜不到钩子文案），一直挂着「未实测」。这一次真机走通了：
+
+在一台装着 2.5.5 的机器上从应用内点「检查更新 → 立即更新」升到 2.5.9，事后看安装目录：
+
+| 指标 | 2.5.8 覆盖安装后（事故现场） | 2.5.5 → 2.5.9 应用内升级后 |
+|---|---|---|
+| backend 文件总数 | **873**（706 新 + **167 旧残留**） | **715**（`find -type f` 计数） |
+| 文件日期分布 | 11-20 与 12-01 混杂 | **全部 2026-12-07**，一个旧文件都没有 |
+| `_internal/websockets` | `speedups.pyd` + `websockets-13.1.dist-info`（旧版残留） | `speedups.cp310-win_amd64.pyd` + `websockets-15.0.1.dist-info`（新版自带） |
+| 直接跑后端 | `ImportError: __version__`，秒退 | `Application startup complete`，正常常驻 |
+
+结论：`NSIS_HOOK_PREINSTALL` 的 `RMDir /r "$INSTDIR\backend"` **确实生效**，覆盖安装
+不再留旧文件；`websockets` 进包后，空命名空间目录也不再致命。三层修复全部落地。
+
+顺带一个观察：这次升级是从**2.5.5**点的，而 2.5.5 用的是老的 `downloadAndInstall()`
+（没有 `prepare_for_update` 那一步），照样升级成功。原因是 updater 插件在
+`ShellExecuteW` 拉起安装器后立刻 `std::process::exit(0)`，后端作为子进程被 Job Object
+连带收拾掉，目录随即解锁。也就是说 `prepare_for_update` 不是「没它就不行」，而是把
+「后端还没死透、安装器已经在删目录」这个竞态窗口关严——属于加固，不是救命。
+
+### 10.6 一个跟 bug 无关但反复骗人的坑：根目录那个 `TT Calendar.exe`
+
+仓库根的 `TT Calendar.exe`（`*.exe` 被 gitignore，未跟踪）是某次本地构建留下的
+**2.5.5 副本**。双击它 → 点检查更新 → 确实升到了 2.5.9，但第二天再双击它**还是 2.5.5**。
+
+不是升级失败，而是**升级从来不原地打补丁**：updater 只负责下载安装包并交给 NSIS，
+NSIS 按 `currentUser` 模式装到固定位置 `%LOCALAPPDATA%\TT Calendar\`。跑在别处的
+exe（仓库根、便携包解压目录）永远不会被改写。
+
+判别方法——看文件版本，不要看文件名：
+
+```
+(Get-Item 'E:\TT_Calendar\TT Calendar.exe').VersionInfo.ProductVersion
+(Get-Item "$env:LOCALAPPDATA\TT Calendar\TT Calendar.exe").VersionInfo.ProductVersion
+```
+
+**便携版 zip 有同样的坑**：解压出来的便携版点更新，同样会装到 `%LOCALAPPDATA%`，
+而不是替换自己。想避免混淆就只用开始菜单快捷方式（它指向安装目录）。
