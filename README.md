@@ -123,20 +123,20 @@ a single `.py` file. Take the ones you want; skipping them changes nothing about
 |---|---|
 | ![Plugin manager](docs/images/插件管理.png) | ![Sync settings](docs/images/数据同步.png) |
 
-Install them and the same month view reads like this:
+Install them and the same month view gains two more worlds.
 
-| Investing.com · economic calendar (US + China, 3-star and up) | Jisilu · convertible bonds (subscribe / list / convert / last trading day) |
-|---|---|
-| ![Plugin: investing calendar](docs/images/插件-投资日历.png) | ![Plugin: convertible bonds](docs/images/插件-可转债.png) |
+**Investing.com · economic calendar** — US and China, 3-star releases and up. Open a day and the
+right drawer lists every release in time order: actual, forecast, previous, coloured by country.
+No second tab, no finance site.
 
-> **Left: macro data lands on the grid.** Only 3-star-and-above releases show up, coloured by country;
-> open a day and the right drawer lists every release — time, actual, forecast, previous.
-> No second tab, no finance site.
->
-> **Right: the dates that matter for convertible bonds.** When a new bond opens for subscription,
-> when it lists, when it hits the last conversion day, when the downward-revision meeting is —
-> all on the grid, each with its bond code.
->
+![Investing.com · economic calendar](docs/images/插件-投资日历.png)
+
+**Jisilu · convertible bonds** — when a new bond opens for subscription, when it lists, when it
+hits the last conversion day, when the downward-revision meeting is. All on the grid, each with
+its bond code.
+
+![Jisilu · convertible bonds](docs/images/插件-可转债.png)
+
 > Both write only to your local database; nothing is uploaded. Refresh on demand or on a schedule.
 
 ---
