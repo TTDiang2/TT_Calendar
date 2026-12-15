@@ -8,11 +8,11 @@ A free, open-source Windows calendar for events, tasks, and countdowns. Works of
 
 **English** · [简体中文](README.zh-CN.md) &nbsp; [![Release](https://img.shields.io/badge/Release-v3.0.0-2563EB)](https://github.com/TTDiang2/TT_Calendar/releases/latest) [![MIT license](https://img.shields.io/badge/License-MIT-00835F)](LICENSE)
 
-**[Download for Windows](https://github.com/TTDiang2/TT_Calendar/releases/latest)** · [Watch the tour (0:41)](docs/media/en/tt-calendar.mp4)
+**[Download for Windows](https://github.com/TTDiang2/TT_Calendar/releases/latest)** · [Download the 41-second video](docs/media/en/tt-calendar.mp4?raw=true)
 
 </div>
 
-[![Watch the English tour of TT Calendar, showing tasks and events on the same calendar](docs/media/en/cover.webp)](docs/media/en/tt-calendar.mp4?raw=true)
+https://github.com/user-attachments/assets/1c85152f-7547-4d0c-8253-2eb1805ac01a
 
 ## Where can you fit another task this week?
 

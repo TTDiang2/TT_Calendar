@@ -8,11 +8,11 @@ Windows 桌面日历，把日程、待办和倒数日放在一起。免费开源
 
 [English](README.md) · **简体中文** &nbsp; [![当前版本](https://img.shields.io/badge/Release-v3.0.0-2563EB)](https://github.com/TTDiang2/TT_Calendar/releases/latest) [![MIT 许可证](https://img.shields.io/badge/License-MIT-00835F)](LICENSE)
 
-**[下载 Windows 版](https://github.com/TTDiang2/TT_Calendar/releases/latest)**　·　[观看宣传片（41 秒）](docs/media/zh-CN/tt-calendar.mp4)
+**[下载 Windows 版](https://github.com/TTDiang2/TT_Calendar/releases/latest)**　·　[下载宣传片（41 秒）](docs/media/zh-CN/tt-calendar.mp4?raw=true)
 
 </div>
 
-[![观看中文宣传片，看看日程和待办如何显示在同一张日历上](docs/media/zh-CN/cover.webp)](docs/media/zh-CN/tt-calendar.mp4?raw=true)
+https://github.com/user-attachments/assets/5ebbf224-8435-4f44-92c5-4eff1b8a7a81
 
 ## 这周还有哪天能排新任务？
 
