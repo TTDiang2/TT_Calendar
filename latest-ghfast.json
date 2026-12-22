@@ -1,11 +1,11 @@
 {
-  "version": "3.1.0",
-  "notes": "3.1.0 — 插件市场 v2\n\n【插件市场】\n· 支持多文件插件包（plugin.json + 入口 .py + 数据文件，zip 分发），旧单文件 .py 继续兼容\n· 顶栏订阅弹窗新增「订阅 / 插件市场」tab，设置页不再内嵌市场\n· 市场页新增插件仓库链接与「下载开发手册」（手册随安装包分发，离线可看）\n· 首个插件包 holidays（全球交易所休市日历）1.0.0 上架，21 个图层\n\n【新格式】\n· 插件包安装校验 sha256 / zip-slip / 符号链接 / 体积上限\n· 本地安装同时支持 .py 与 .zip",
-  "pub_date": "2026-12-22T06:32:11Z",
+  "version": "3.1.1",
+  "notes": "3.1.1 — 插件市场刷新修复\n\n· 刷新列表强制绕过 6 小时 registry 缓存，新上架插件立即可见\n· 插件市场镜像补齐 gh-proxy.com（与自动更新同组兜底源）",
+  "pub_date": "2026-12-22T07:36:21Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcGd0Q2lZeUtyTG8rWW9OQnowNlBKZUNYYzJMSHAxK01hbFdUd250R2svVDdIVVJjRXNVU0ZxQmcxQUpaSGRCTHR4bWJKWURMN3RvMTFFZktzd0xXaWhMQ2JPVFN4YndJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTIxMTE1CWZpbGU6VFQgQ2FsZW5kYXJfMy4xLjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4wCmY1WTRjMUs2YzhqYWFrZzlic2J4UEpVNW8raUpKNFFIL0ZFQUpLOUhZR0lNSjBsTW5rTEZIWUwwZnpCQlN3L3FrT1BFdS9MMy9vd2R0OFdhRWk5MEJRPT0K",
-      "url": "https://ghfast.top/https://github.com/TTDiang2/TT_Calendar/releases/download/v3.1.0/TT-Calendar-Setup-3.1.0.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcGd0Q2lZeUtyTHQzNkZudmIyRVhUcWh6c0tNeGIvcU9xdlRtbFlrck9HSTF0bUNyNVk3cTZlaVdTRDBQNzRqY2p4Mk9mN2svUnozMklZQi90S285c0J6WTd5akMzQWdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTI0OTU0CWZpbGU6VFQgQ2FsZW5kYXJfMy4xLjFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xCnBCSG84eG1PNXR0WnhYVVJrYzhhZm1mWkpNak1KeEdabG5JdkF3VFAyWXRXTnZNdlFla1ZicmUzSUcyR0xwM3M5VDIzVXpucTVwMlJqRklIVXhkckNRPT0K",
+      "url": "https://ghfast.top/https://github.com/TTDiang2/TT_Calendar/releases/download/v3.1.1/TT-Calendar-Setup-3.1.1.exe"
     }
   }
 }
