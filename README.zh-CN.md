@@ -6,7 +6,7 @@
 
 Windows 桌面日历，把日程、待办和倒数日放在一起。免费开源，无需注册，离线可用。
 
-[English](README.md) · **简体中文** &nbsp; [![当前版本](https://img.shields.io/badge/Release-v3.1.0-2563EB)](https://github.com/TTDiang2/TT_Calendar/releases/latest) [![MIT 许可证](https://img.shields.io/badge/License-MIT-00835F)](LICENSE)
+[English](README.md) · **简体中文** &nbsp; [![当前版本](https://img.shields.io/badge/Release-v3.1.1-2563EB)](https://github.com/TTDiang2/TT_Calendar/releases/latest) [![MIT 许可证](https://img.shields.io/badge/License-MIT-00835F)](LICENSE)
 
 **[下载 Windows 版](https://github.com/TTDiang2/TT_Calendar/releases/latest)**　·　[下载宣传片（41 秒）](docs/media/zh-CN/tt-calendar.mp4?raw=true)
 

@@ -164,6 +164,8 @@ def test_mirror_urls_cover_domestic_cdns():
     assert urls[0] == plugins_api.REGISTRY_URL
     assert any("cdn.jsdelivr.net" in u for u in urls)
     assert any("ghfast.top" in u for u in urls)
+    assert any("gh-proxy.com" in u for u in urls)
+    assert any("gh-proxy.com" in u for u in urls)
     # 每个镜像都必须指向同一个仓库/分支，不能是别的仓
     assert all("TTDiang2/TT_Calendar_Plugins" in u or "TTDiang2/TT_Calendar_Plugins@" in u for u in urls)
 
@@ -398,3 +400,55 @@ def test_plugin_guide_endpoint_returns_downloadable_markdown():
     assert resp.status_code == 200
     assert "TT_Calendar_Plugins" in resp.body.decode("utf-8")
     assert "attachment" in resp.headers["content-disposition"]
+
+
+def test_list_plugins_force_bypasses_registry_cache(tmp_path, monkeypatch):
+    """缓存里的旧 registry 缺少新上架插件时，force=true 必须绕过缓存拿到新列表。"""
+    entry = _setup(tmp_path, monkeypatch)
+    first = plugins_api.list_plugins()
+    assert [p["source_id"] for p in first["plugins"]] == ["demo_source"]
+
+    new_entry = dict(entry, source_id="new_plugin", display_name="New Plugin", file="new_plugin.py")
+    registry_new = json.dumps(
+        {"schema_version": 1, "protocol_version": 2, "plugins": [entry, new_entry]}
+    ).encode("utf-8")
+
+    def fake_get(url, timeout=10.0):
+        if url.endswith("/registry.json"):
+            return registry_new
+        return PLUGIN_CODE
+
+    monkeypatch.setattr(plugins_api, "_http_get", fake_get)
+
+    # 6 小时缓存内默认仍走缓存
+    cached = plugins_api.list_plugins()
+    assert [p["source_id"] for p in cached["plugins"]] == ["demo_source"]
+    # 手动刷新绕开缓存
+    fresh = plugins_api.list_plugins(force=True)
+    assert [p["source_id"] for p in fresh["plugins"]] == ["demo_source", "new_plugin"]
+
+
+def test_list_plugins_force_bypasses_registry_cache(tmp_path, monkeypatch):
+    """缓存里的旧 registry 缺少新上架插件时，force=true 必须绕过缓存拿到新列表。"""
+    entry = _setup(tmp_path, monkeypatch)
+    first = plugins_api.list_plugins()
+    assert [p["source_id"] for p in first["plugins"]] == ["demo_source"]
+
+    new_entry = dict(entry, source_id="new_plugin", display_name="New Plugin", file="new_plugin.py")
+    registry_new = json.dumps(
+        {"schema_version": 1, "protocol_version": 2, "plugins": [entry, new_entry]}
+    ).encode("utf-8")
+
+    def fake_get(url, timeout=10.0):
+        if url.endswith("/registry.json"):
+            return registry_new
+        return PLUGIN_CODE
+
+    monkeypatch.setattr(plugins_api, "_http_get", fake_get)
+
+    # 6 小时缓存内默认仍走缓存
+    cached = plugins_api.list_plugins()
+    assert [p["source_id"] for p in cached["plugins"]] == ["demo_source"]
+    # 手动刷新绕开缓存
+    fresh = plugins_api.list_plugins(force=True)
+    assert [p["source_id"] for p in fresh["plugins"]] == ["demo_source", "new_plugin"]

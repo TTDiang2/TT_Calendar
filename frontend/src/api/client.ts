@@ -457,7 +457,7 @@ async function pluginRequest<T>(path: string, method: 'POST' | 'DELETE', body?: 
   return r.json()
 }
 
-export const getPlugins = () => get<PluginMarket>('/plugins')
+export const getPlugins = (force = false) => get<PluginMarket>(`/plugins${force ? '?force=1' : ''}`)
 export const installPlugin = (source_id: string) =>
   pluginRequest<{ ok: boolean; source_id: string; installed_sha: string }>('/plugins/install', 'POST', { source_id })
 export const uninstallPlugin = (source_id: string) =>

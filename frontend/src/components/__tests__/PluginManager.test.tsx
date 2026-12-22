@@ -99,6 +99,32 @@ describe('PluginManager', () => {
     clickSpy.mockRestore()
   })
 
+  it('点击刷新列表会强制绕过 registry 缓存', async () => {
+    api.getPlugins.mockResolvedValueOnce({ ok: true, offline: false, plugins: [], registry_url: '' })
+    api.getPlugins.mockResolvedValueOnce({
+      ok: true, offline: false, registry_url: '',
+      plugins: [{ ...ITEM, source_id: 'holidays', display_name: '全球交易所休市日历', format: 'bundle' }],
+    })
+    mount()
+    expect(await screen.findByText(/暂无可安装|No plugins available/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /刷新列表|Refresh/ }))
+    await waitFor(() => expect(api.getPlugins).toHaveBeenLastCalledWith(true))
+    expect(await screen.findByText('全球交易所休市日历')).toBeTruthy()
+  })
+
+  it('点击刷新列表会强制绕过 registry 缓存', async () => {
+    api.getPlugins.mockResolvedValueOnce({ ok: true, offline: false, plugins: [], registry_url: '' })
+    api.getPlugins.mockResolvedValueOnce({
+      ok: true, offline: false, registry_url: '',
+      plugins: [{ ...ITEM, source_id: 'holidays', display_name: '全球交易所休市日历', format: 'bundle' }],
+    })
+    mount()
+    expect(await screen.findByText(/暂无可安装|No plugins available/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /刷新列表|Refresh/ }))
+    await waitFor(() => expect(api.getPlugins).toHaveBeenLastCalledWith(true))
+    expect(await screen.findByText('全球交易所休市日历')).toBeTruthy()
+  })
+
   it('离线且无缓存时给出提示', async () => {
     api.getPlugins.mockResolvedValue({ ok: false, offline: true, plugins: [], registry_url: '' })
     mount()

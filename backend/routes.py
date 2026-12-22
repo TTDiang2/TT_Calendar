@@ -1436,8 +1436,9 @@ class PluginInstallIn(BaseModel):
 
 
 @router.get("/plugins")
-def get_plugins():
-    return plugins_api.list_plugins()
+def get_plugins(force: bool = Query(False)):
+    """插件市场列表；force=true 时忽略 6 小时缓存强制重新拉 registry。"""
+    return plugins_api.list_plugins(force=force)
 
 
 @router.post("/plugins/install")

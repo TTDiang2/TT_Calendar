@@ -71,8 +71,8 @@ def _mirror_urls(url: str) -> list[str]:
     """把 GitHub raw 地址展开成「官方 + 境内可用镜像」的候选列表。
 
     jsDelivr 有 GitHub 仓库的完整镜像（同一份文件、带 CDN 缓存），境内通常直连；
-    ghfast.top 是一层公共反代，作为最后兜底——它不稳定，但总比彻底装不上好。
-    非官方仓库的地址原样返回，不做任何改写。
+    ghfast.top / gh-proxy.com 是公共反代兜底（与自动更新用同一组镜像）——它们不稳定，
+    但总比彻底装不上好。非官方仓库的地址原样返回，不做任何改写。
     """
     if not url.startswith(RAW_PREFIX):
         return [url]
@@ -85,6 +85,7 @@ def _mirror_urls(url: str) -> list[str]:
         url,
         f"https://cdn.jsdelivr.net/gh/{REPO_PATH}@{branch}/{path}",
         f"https://ghfast.top/{url}",
+        f"https://gh-proxy.com/{url}",
     ]
 
 
@@ -645,8 +646,8 @@ def uninstall(source_id: str) -> dict[str, Any]:
     return {"ok": True, "source_id": source_id}
 
 
-def list_plugins() -> dict[str, Any]:
-    registry = fetch_registry()
+def list_plugins(force: bool = False) -> dict[str, Any]:
+    registry = fetch_registry(force=force)
     if registry is None:
         return {
             "ok": False,

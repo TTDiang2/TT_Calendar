@@ -95,9 +95,9 @@ function formatSize(size: number | null): string {
 export function PluginManager() {
   const c = text()
   const qc = useQueryClient()
-  const { data, isLoading, isFetching, refetch } = useQuery({
+  const { data, isLoading, isFetching } = useQuery({
     queryKey: ['plugins'],
-    queryFn: getPlugins,
+    queryFn: () => getPlugins(false),
     staleTime: 60_000,
   })
   const { data: version } = useQuery({ queryKey: ['version'], queryFn: getVersionInfo })
@@ -114,6 +114,11 @@ export function PluginManager() {
     qc.invalidateQueries({ queryKey: ['view'] })
   }
 
+  // 「刷新列表」必须绕过后端 6 小时的 registry 缓存，否则新上架插件在缓存过期前永远看不到。
+  const refreshMut = useMutation({
+    mutationFn: () => getPlugins(true),
+    onSuccess: (fresh) => qc.setQueryData(['plugins'], fresh),
+  })
   const installMut = useMutation({
     mutationFn: installPlugin,
     onSuccess: () => {
@@ -187,7 +192,7 @@ export function PluginManager() {
     const rank = (p: PluginMarketItem) => (p.update_available ? 0 : p.installed ? 1 : 2)
     return rank(a) - rank(b) || a.display_name.localeCompare(b.display_name)
   })
-  const error = installMut.error ?? removeMut.error ?? reloadMut.error ?? fileMut.error
+  const error = installMut.error ?? removeMut.error ?? reloadMut.error ?? fileMut.error ?? refreshMut.error
 
   return (
     <section>
@@ -195,11 +200,11 @@ export function PluginManager() {
         <h3 className="text-xs font-semibold cal-muted uppercase tracking-wide">{c.sectionTitle}</h3>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => refetch()}
-            disabled={isFetching}
+            onClick={() => refreshMut.mutate()}
+            disabled={isFetching || refreshMut.isPending}
             className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-md border border-[color:var(--cal-border)] cal-hover-bg"
           >
-            <RefreshCw size={12} className={isFetching ? 'animate-spin' : undefined} />
+            <RefreshCw size={12} className={isFetching || refreshMut.isPending ? 'animate-spin' : undefined} />
             {c.refresh}
           </button>
           <button
@@ -273,7 +278,7 @@ export function PluginManager() {
       ) : data?.offline ? (
         <div className="rounded-lg border border-[color:var(--cal-border)] px-3 py-3 text-xs cal-muted">
           {c.offline}
-          <button onClick={() => refetch()} className="ml-2 font-medium text-blue-600 hover:underline">{c.retry}</button>
+          <button onClick={() => refreshMut.mutate()} className="ml-2 font-medium text-blue-600 hover:underline">{c.retry}</button>
           <p className="mt-1.5 text-[11px] leading-relaxed">{c.installFromFileHint}</p>
         </div>
       ) : items.length === 0 ? (
