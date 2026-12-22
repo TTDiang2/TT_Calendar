@@ -3,8 +3,8 @@ import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, BookOpen, Check, Download, ExternalLink, FileUp, FolderOpen, Loader2, Puzzle, RefreshCw, Trash2 } from 'lucide-react'
 import {
-  getPlugins, getPluginGuide, getVersionInfo, installPlugin, installPluginFromFile, reloadPlugins, uninstallPlugin,
-  type PluginMarketItem,
+  getPlugins, getPluginGuide, getVersionInfo, installPlugin, installPluginFromFile, refreshDueSubscriptions,
+  reloadPlugins, uninstallPlugin, type PluginMarketItem,
 } from '../api/client'
 import { activeLang } from '../i18n'
 
@@ -111,7 +111,21 @@ export function PluginManager() {
     qc.invalidateQueries({ queryKey: ['plugins'] })
     qc.invalidateQueries({ queryKey: ['sources'] })
     qc.invalidateQueries({ queryKey: ['layers'] })
+    qc.invalidateQueries({ queryKey: ['subscriptions'] })
     qc.invalidateQueries({ queryKey: ['view'] })
+  }
+
+  // 插件装完后端已创建订阅；顺手触发一次 refresh-due，让新源的事件立刻落库，
+  // 否则用户装了插件、切了侧栏开关，月视图还是空的（得手动去订阅点「立即更新」）。
+  const pullAfterInstall = () => {
+    void refreshDueSubscriptions()
+      .then((r) => {
+        if (r.refreshed.some((x) => x.ok && (x.inserted ?? 0) > 0)) {
+          qc.invalidateQueries({ queryKey: ['view'] })
+        }
+        qc.invalidateQueries({ queryKey: ['subscriptions'] })
+      })
+      .catch(() => undefined)
   }
 
   // 「刷新列表」必须绕过后端 6 小时的 registry 缓存，否则新上架插件在缓存过期前永远看不到。
@@ -124,6 +138,7 @@ export function PluginManager() {
     onSuccess: () => {
       setPending(null)
       refreshSources()
+      pullAfterInstall()
     },
   })
   const removeMut = useMutation({
@@ -141,7 +156,10 @@ export function PluginManager() {
   // 但插件本身只是一个 .py，能拷到文件就该能装上。
   const fileMut = useMutation({
     mutationFn: installPluginFromFile,
-    onSuccess: refreshSources,
+    onSuccess: () => {
+      refreshSources()
+      pullAfterInstall()
+    },
   })
 
   const openFolder = async () => {

@@ -404,6 +404,53 @@ def _cleanup_other_format(source_id: str, keep_bundle: bool) -> None:
             shutil.rmtree(pkg, ignore_errors=True)
 
 
+def _activate_source(source_id: str) -> None:
+    """安装插件后的收尾：播种图层 + 确保订阅记录存在。
+
+    漏掉这一步的后果：侧栏能看到空图层，但订阅 tab 看不到源、不会自动刷新，
+    用户怎么切左侧开关月视图都是空的（events 表里没有数据）。
+    """
+    from tt_calendar import db
+    from tt_calendar.sources import get_source
+
+    conn = None
+    try:
+        conn = db.connect()
+        db.init_db(conn)
+        src = get_source(source_id)
+        name = source_id
+        if src is not None:
+            name = src.display_name or source_id
+            try:
+                src.ensure_layers(conn)
+            except Exception as e:
+                log.warning("ensure_layers for %s failed: %s", source_id, e)
+        db.ensure_source_subscription(conn, source_id, name)
+        conn.commit()
+    except Exception as e:
+        log.warning("activate source %s failed: %s", source_id, e)
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _deactivate_source(source_id: str) -> None:
+    """卸载插件时移除对应订阅记录，避免订阅 tab 留一个无源可用的红卡片。"""
+    from tt_calendar import db
+
+    conn = None
+    try:
+        conn = db.connect()
+        db.init_db(conn)
+        db.delete_source_subscriptions(conn, source_id)
+        conn.commit()
+    except Exception as e:
+        log.warning("deactivate source %s failed: %s", source_id, e)
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 def _load_module_source_ids(tmp_path: Path) -> list[str]:
     """把临时文件当模块加载，返回它注册出的 source_id（不落盘、不进 sys.modules）。"""
     module_name = f"tt_plugin_verify_{int(time.time() * 1000)}"
@@ -478,6 +525,7 @@ def _install_bundle(entry: dict[str, Any], _retry: bool = True) -> dict[str, Any
 
     _cleanup_other_format(source_id, keep_bundle=True)
     reload_plugins()
+    _activate_source(source_id)
     log.info("plugin bundle installed: %s (%s)", source_id, file_name)
     return {
         "ok": True,
@@ -527,6 +575,7 @@ def _install(entry: dict[str, Any], _retry: bool = True) -> dict[str, Any]:
 
     _cleanup_other_format(source_id, keep_bundle=False)
     reload_plugins()
+    _activate_source(source_id)
     log.info("plugin installed: %s (%s)", source_id, file_name)
     return {"ok": True, "source_id": source_id, "installed_sha": digest}
 
@@ -570,6 +619,7 @@ def _install_bundle_upload(name: str, data: bytes) -> dict[str, Any]:
         raise
     _cleanup_other_format(source_id, keep_bundle=True)
     reload_plugins()
+    _activate_source(source_id)
     log.info("plugin bundle installed from file: %s (%s)", source_id, name)
     return {"ok": True, "source_id": source_id, "source_ids": ids, "file": name, "format": "bundle"}
 
@@ -613,6 +663,8 @@ def install_from_upload(file_name: str, data: bytes) -> dict[str, Any]:
     if len(ids) == 1:
         _cleanup_other_format(ids[0], keep_bundle=False)
     reload_plugins()
+    for sid in ids:
+        _activate_source(sid)
     log.info("plugin installed from file: %s (%s)", name, ", ".join(ids))
     return {"ok": True, "source_id": ids[0], "source_ids": ids, "file": name}
 
@@ -642,6 +694,7 @@ def uninstall(source_id: str) -> dict[str, Any]:
             raise ValueError("插件尚未安装")
         target.unlink()
     reload_plugins()
+    _deactivate_source(source_id)
     log.info("plugin removed: %s (%s)", source_id, file_name)
     return {"ok": True, "source_id": source_id}
 

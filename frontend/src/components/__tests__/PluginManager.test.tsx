@@ -6,6 +6,7 @@ import { PluginManager } from '../PluginManager'
 const api = vi.hoisted(() => ({
   getPlugins: vi.fn(),
   getPluginGuide: vi.fn(),
+  refreshDueSubscriptions: vi.fn(),
   getVersionInfo: vi.fn(),
   installPlugin: vi.fn(),
   installPluginFromFile: vi.fn(),
@@ -40,7 +41,8 @@ const ITEM = {
 
 describe('PluginManager', () => {
   beforeEach(() => {
-    api.getVersionInfo.mockResolvedValue({ version: '2.4.0', frozen: true, data_dir: '', plugins_dir: 'C:/plugins' })
+    api.getVersionInfo.mockResolvedValue({ version: '3.1.2', frozen: true, data_dir: '', plugins_dir: 'C:/plugins' })
+    api.refreshDueSubscriptions.mockResolvedValue({ refreshed: [] })
     api.installPlugin.mockResolvedValue({ ok: true, source_id: 'demo_source', installed_sha: 'x' })
     api.uninstallPlugin.mockResolvedValue({ ok: true, source_id: 'demo_source' })
     api.reloadPlugins.mockResolvedValue({ ok: true, source_ids: ['demo_source'] })
@@ -63,6 +65,7 @@ describe('PluginManager', () => {
     fireEvent.click(screen.getByRole('button', { name: /确认安装|Install anyway/ }))
     await waitFor(() => expect(api.installPlugin).toHaveBeenCalled())
     expect(api.installPlugin.mock.calls[0][0]).toBe('demo_source')
+    await waitFor(() => expect(api.refreshDueSubscriptions).toHaveBeenCalled())
   })
 
   it('卸载需要二次确认', async () => {

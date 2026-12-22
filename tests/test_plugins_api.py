@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import sqlite3
 import zipfile
 
 import pytest
@@ -27,6 +28,7 @@ class DemoSource(Source):
 def _setup(tmp_path, monkeypatch, code=PLUGIN_CODE, **overrides):
     monkeypatch.setattr(app_config, "PLUGINS_DIR", tmp_path / "plugins")
     monkeypatch.setattr(app_config, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(app_config, "DB_PATH", tmp_path / "data" / "calendar.db")
     (tmp_path / "data").mkdir()
     entry = {
         "source_id": "demo_source",
@@ -194,6 +196,7 @@ def test_install_from_upload_accepts_local_file(tmp_path, monkeypatch):
     """插件源整站不可达时，本地 .py 也能装（且必须试导入成功才落盘）。"""
     monkeypatch.setattr(app_config, "PLUGINS_DIR", tmp_path / "plugins")
     monkeypatch.setattr(app_config, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(app_config, "DB_PATH", tmp_path / "data" / "calendar.db")
     (tmp_path / "data").mkdir()
     reload_plugins()
 
@@ -206,6 +209,7 @@ def test_install_from_upload_accepts_local_file(tmp_path, monkeypatch):
 def test_install_from_upload_rejects_bad_name_and_empty(tmp_path, monkeypatch):
     monkeypatch.setattr(app_config, "PLUGINS_DIR", tmp_path / "plugins")
     monkeypatch.setattr(app_config, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(app_config, "DB_PATH", tmp_path / "data" / "calendar.db")
     (tmp_path / "data").mkdir()
 
     with pytest.raises(ValueError, match="路径分隔符"):
@@ -217,6 +221,7 @@ def test_install_from_upload_rejects_bad_name_and_empty(tmp_path, monkeypatch):
 def test_install_from_upload_cleans_up_when_import_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(app_config, "PLUGINS_DIR", tmp_path / "plugins")
     monkeypatch.setattr(app_config, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(app_config, "DB_PATH", tmp_path / "data" / "calendar.db")
     (tmp_path / "data").mkdir()
 
     with pytest.raises(ValueError, match="导入失败"):
@@ -276,6 +281,7 @@ def _make_bundle(extra_files: dict[str, bytes | str] | None = None,
 def _setup_bundle(tmp_path, monkeypatch, zbytes: bytes, **overrides):
     monkeypatch.setattr(app_config, "PLUGINS_DIR", tmp_path / "plugins")
     monkeypatch.setattr(app_config, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(app_config, "DB_PATH", tmp_path / "data" / "calendar.db")
     (tmp_path / "data").mkdir(exist_ok=True)
     entry = {
         "source_id": "demo_bundle",
@@ -333,9 +339,34 @@ def test_install_bundle_with_data_file_and_uninstall(tmp_path, monkeypatch):
     assert after["update_available"] is False
     assert after["installed_sha"] == hashlib.sha256(zbytes).hexdigest()
 
+    con = sqlite3.connect(tmp_path / "data" / "calendar.db")
+    con.row_factory = sqlite3.Row
+    subs = con.execute("SELECT * FROM subscriptions WHERE source_key='demo_bundle'").fetchall()
+    assert len(subs) == 1
+    assert subs[0]["enabled"] == 1 and subs[0]["auto_update"] == 1
+    assert subs[0]["status"] == "active"
+    assert subs[0]["display_name"] == "Demo Bundle"
+    con.close()
+
     plugins_api.uninstall("demo_bundle")
     assert not pkg.exists()
     assert "demo_bundle" not in all_source_ids()
+    con = sqlite3.connect(tmp_path / "data" / "calendar.db")
+    assert con.execute("SELECT COUNT(*) FROM subscriptions WHERE source_key='demo_bundle'").fetchone()[0] == 0
+    con.close()
+
+
+def test_install_single_creates_subscription_and_seeds_layers(tmp_path, monkeypatch):
+    """单文件插件安装后也必须出现在订阅表里（否则订阅 tab 看不到、无法自动刷新）。"""
+    _setup(tmp_path, monkeypatch)
+    plugins_api.install("demo_source")
+    con = sqlite3.connect(tmp_path / "data" / "calendar.db")
+    con.row_factory = sqlite3.Row
+    row = con.execute("SELECT * FROM subscriptions WHERE source_key='demo_source'").fetchone()
+    assert row is not None
+    assert row["display_name"] == "Demo source"
+    assert row["enabled"] == 1 and row["auto_update"] == 1 and row["status"] == "active"
+    con.close()
 
 
 def test_bundle_rejects_zip_slip(tmp_path, monkeypatch):
@@ -362,6 +393,7 @@ def test_bundle_rejects_mismatched_manifest_source_id(tmp_path, monkeypatch):
 def test_install_from_upload_accepts_bundle(tmp_path, monkeypatch):
     monkeypatch.setattr(app_config, "PLUGINS_DIR", tmp_path / "plugins")
     monkeypatch.setattr(app_config, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(app_config, "DB_PATH", tmp_path / "data" / "calendar.db")
     (tmp_path / "data").mkdir(exist_ok=True)
     reload_plugins()
 
@@ -376,6 +408,7 @@ def test_install_from_upload_accepts_bundle(tmp_path, monkeypatch):
 def test_install_from_upload_rejects_bad_zip_name(tmp_path, monkeypatch):
     monkeypatch.setattr(app_config, "PLUGINS_DIR", tmp_path / "plugins")
     monkeypatch.setattr(app_config, "DATA_DIR", tmp_path / "data")
+    monkeypatch.setattr(app_config, "DB_PATH", tmp_path / "data" / "calendar.db")
     (tmp_path / "data").mkdir(exist_ok=True)
 
     with pytest.raises(ValueError, match="zip"):

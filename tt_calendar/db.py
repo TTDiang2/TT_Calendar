@@ -1148,6 +1148,10 @@ def ensure_default_layer_configs(conn: sqlite3.Connection) -> None:
     for source_cls in list_sources():
         try:
             source_cls().ensure_layers(conn)
+            # 安装过的插件源必须有订阅记录：新装/升级后修复历史缺失（订阅 tab 才看得到、
+            # 启动 refresh-due 才会自动拉数据）；已存在则保持用户开关不动。
+            ensure_source_subscription(conn, source_cls.source_id,
+                                       source_cls.display_name or source_cls.source_id)
         except Exception as e:
             log.warning("ensure layers for source %s failed: %s", source_cls.source_id, e)
 
@@ -1660,6 +1664,39 @@ def upsert_subscription(conn: sqlite3.Connection, sub) -> None:
 def delete_subscription(conn: sqlite3.Connection, sub_id: str) -> None:
     with cursor(conn) as cur:
         cur.execute("DELETE FROM subscriptions WHERE id = ?", (sub_id,))
+
+
+def ensure_source_subscription(conn: sqlite3.Connection, source_id: str, display_name: str) -> bool:
+    """确保插件源在 subscriptions 表里有一条记录（已存在则不动，保留用户开关）。
+
+    新装插件时由 plugins_api 调用：没有这条记录的话，订阅面板看不到该源，
+    既没法「立即更新」，也不会被启动自动刷新（refresh-due）扫到。
+    """
+    row = conn.execute(
+        "SELECT 1 FROM subscriptions WHERE source_key = ? LIMIT 1", (source_id,)
+    ).fetchone()
+    if row:
+        return False
+    from .models import Subscription
+
+    sub = Subscription(
+        id=str(uuid.uuid4()),
+        display_name=display_name or source_id,
+        source_key=source_id,
+        enabled=True,
+        auto_update=True,
+        status="active",
+    )
+    upsert_subscription(conn, sub)
+    return True
+
+
+def delete_source_subscriptions(conn: sqlite3.Connection, source_id: str) -> int:
+    """卸载插件源时移除对应订阅记录（只删 source_key 精确匹配的，不动 custom:*）。"""
+    if not source_id or source_id.startswith("custom:"):
+        return 0
+    cur = conn.execute("DELETE FROM subscriptions WHERE source_key = ?", (source_id,))
+    return cur.rowcount
 
 
 def touch_subscription_synced(conn: sqlite3.Connection, sub_id: str,
