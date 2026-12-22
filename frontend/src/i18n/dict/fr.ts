@@ -79,6 +79,7 @@ export const fr: DeepPartialDict<Dict> = {
     },
     subscription: {
       title: 'Abonnement',
+      tabMarket: 'Marché des plugins',
       intro: 'Abonnez-vous à des sources de calendriers externes pour les garder à jour à l\'ouverture. Chaque nouvel abonnement doit être adapté par votre agent (l\'application vous le signalera).',
       pendingCount: '{n} abonnement(s) en attente d\'adaptation',
       pendingHint: 'Ouvrez le dossier TT_Calendar avec votre agent et signalez-lui que de nouveaux abonnements sont à adapter (l\'agent lira les fiches « en attente d\'adaptation » ci-dessous et suivra docs/SUBSCRIPTION_SPEC.md).',

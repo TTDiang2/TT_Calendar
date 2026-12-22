@@ -92,6 +92,7 @@ export const ja: DeepPartialDict<Dict> = {
     },
     subscription: {
       title: 'サブスクリプション',
+      tabMarket: 'プラグインマーケット',
       intro: '外部カレンダーデータソースを購読すると、カレンダーを開くたびに自動で最新に保たれます。カスタム購読を新規追加した後は、エージェントによるアダプター対応が必要です（アプリ内で案内されます）。',
       pendingCount: 'アダプター対応待ちの購読が {n}件あります',
       pendingHint: 'TT_Calendar フォルダをエージェントソフトで開き、新しい購読のアダプター対応が必要なことをエージェントに伝えてください（エージェントは下の「対応待ち」カードの登録情報を読み、docs/SUBSCRIPTION_SPEC.md に従って対応を完了します）。',

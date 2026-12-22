@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Modal, Field } from './ui/Modal'
+import { PluginManager } from './PluginManager'
 import {
   createEvent,
   updateEvent,
@@ -474,6 +475,7 @@ export function SubscriptionDialog({ onClose }: { onClose: () => void }) {
   const [rules, setRules] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState<string | null>(null)
+  const [tab, setTab] = useState<'subs' | 'market'>('subs')
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['subscriptions'] })
@@ -518,8 +520,34 @@ export function SubscriptionDialog({ onClose }: { onClose: () => void }) {
   const pending = subs.filter((s) => s.status === 'pending')
 
   return (
-    <Modal title={t('dialogs.subscription.title')} onClose={onClose} width={560}>
+    <Modal title={tab === 'market' ? t('dialogs.subscription.tabMarket') : t('dialogs.subscription.title')} onClose={onClose} width={640}>
       <div className="flex flex-col gap-3">
+        <div role="tablist" className="flex items-center gap-1 border-b border-[color:var(--cal-border)]">
+          {([
+            ['subs', t('terms.subscription')],
+            ['market', t('dialogs.subscription.tabMarket')],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={clsx(
+                '-mb-px border-b-2 px-3 py-1.5 text-sm transition-colors',
+                tab === id
+                  ? 'border-blue-500 font-medium text-blue-600'
+                  : 'border-transparent cal-muted hover:text-[color:var(--cal-ink)]',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'market' ? (
+          <PluginManager />
+        ) : (
+          <>
         <p className="text-xs cal-muted">
           {t('dialogs.subscription.intro')}
         </p>
@@ -636,6 +664,8 @@ export function SubscriptionDialog({ onClose }: { onClose: () => void }) {
           >
             <Plus size={14} /> {t('dialogs.subscription.addNew')}
           </button>
+        )}
+          </>
         )}
       </div>
     </Modal>

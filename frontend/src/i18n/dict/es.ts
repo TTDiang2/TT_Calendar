@@ -79,6 +79,7 @@ export const es: DeepPartialDict<Dict> = {
     },
     subscription: {
       title: 'Suscripción',
+      tabMarket: 'Mercado de plugins',
       intro: 'Suscríbete a fuentes de calendarios externos para mantenerlos al día al abrir la aplicación. Cada nueva suscripción debe adaptarla tu agente (la aplicación te lo indicará).',
       pendingCount: '{n} suscripción(es) pendiente(s) de adaptación',
       pendingHint: 'Abre la carpeta TT_Calendar con tu agente y dile que hay suscripciones nuevas que adaptar (el agente leerá las fichas "pendientes de adaptación" de abajo y seguirá docs/SUBSCRIPTION_SPEC.md).',

@@ -41,7 +41,7 @@ function text() {
         updateHint: '更新会覆盖本地修改。',
         needsInternet: '需要联网',
         installFromFile: '从本地文件安装',
-        installFromFileHint: '选一个 .py 插件文件。网络连不上插件源时用这个。',
+        installFromFileHint: '选一个 .py 或 .zip 插件文件。网络连不上插件源时用这个。',
         installedFromFile: '已安装',
       }
     : {
@@ -73,7 +73,7 @@ function text() {
         updateHint: 'Updating replaces local changes.',
         needsInternet: 'Needs internet',
         installFromFile: 'Install from file',
-        installFromFileHint: 'Pick a .py plugin file. Use this when the registry is unreachable.',
+        installFromFileHint: 'Pick a .py or .zip plugin file. Use this when the registry is unreachable.',
         installedFromFile: 'Installed',
       }
 }
@@ -185,7 +185,7 @@ export function PluginManager() {
           <input
             ref={fileRef}
             type="file"
-            accept=".py"
+            accept=".py,.zip"
             className="hidden"
             onChange={(e) => {
               const file = e.target.files?.[0]

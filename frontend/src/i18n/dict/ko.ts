@@ -85,6 +85,7 @@ export const ko: DeepPartialDict<Dict> = {
     },
     subscription: {
       title: '구독',
+      tabMarket: '플러그인 마켓',
       intro: '외부 캘린더 데이터 소스를 구독하면 캘린더를 열 때 자동으로 최신 상태로 유지됩니다. 사용자 지정 구독을 새로 추가한 후에는 에이전트의 어댑터 작업이 필요합니다 (앱 내에서 안내됩니다).',
       pendingCount: '어댑터 대기 중인 구독이 {n}개 있습니다',
       pendingHint: 'TT_Calendar 폴더를 에이전트 소프트웨어로 열고 새 구독의 어댑터 작업이 필요하다고 에이전트에 알려 주세요 (에이전트는 아래 “대기 중” 카드의 등록 정보를 읽고 docs/SUBSCRIPTION_SPEC.md에 따라 작업을 완료합니다).',

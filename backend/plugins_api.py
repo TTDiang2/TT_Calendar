@@ -1,10 +1,16 @@
 """插件市场：从官方 registry 拉取、校验、安装、卸载。
 
+支持两种插件形态：
+- 单文件插件：`<name>.py`（旧格式，继续兼容）
+- 插件包：`<name>.zip`（内含根级 `plugin.json` + 入口 .py + 数据/资源文件，
+  解压安装到 `plugins/<source_id>/`，可读写同目录数据文件）
+
 安全边界：
 - 只接受官方仓库的地址（GitHub raw 及其镜像）；
 - 文件名白名单、大小上限、sha256 必须匹配；
-- 安装前在临时文件上试导入，确认能注册出对应 source_id；
-- 卸载只删 registry 里登记过、且确实位于 plugins 目录内的文件。
+- 插件包需防 zip-slip / 符号链接 / zip 炸弹（文件数、解压后总体积上限）；
+- 安装前在临时文件/临时目录上试导入，确认能注册出对应 source_id；
+- 卸载只删 registry 里登记过、且确实位于 plugins 目录内的文件/目录。
 
 网络：raw.githubusercontent.com 在境内大面积不可达（20261120 用户实测老 Win10 上
 GitHub 全站打不开，但 CDN 镜像能开）。所以 registry 与插件文件都按「官方 → jsDelivr
@@ -15,12 +21,15 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import io
 import json
 import logging
 import os
 import re
+import shutil
 import sys
 import time
+import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
@@ -28,7 +37,7 @@ from typing import Any
 import httpx
 
 from tt_calendar import config as app_config
-from tt_calendar.sources import reload_plugins
+from tt_calendar.sources import PACKAGE_MANIFEST, reload_plugins
 from tt_calendar.sources.base import collect_sources
 
 log = logging.getLogger(__name__)
@@ -44,8 +53,15 @@ ALLOWED_URL_PREFIX = RAW_PREFIX
 CACHE_NAME = "plugin_registry.json"
 CACHE_TTL = 6 * 3600
 MAX_PLUGIN_BYTES = 2 * 1024 * 1024
+MAX_BUNDLE_BYTES = 10 * 1024 * 1024
+MAX_BUNDLE_UNCOMPRESSED_BYTES = 40 * 1024 * 1024
+MAX_BUNDLE_FILES = 300
 PLUGIN_FILE_RE = re.compile(r"^[a-z0-9_]+\.py$")
+PLUGIN_BUNDLE_RE = re.compile(r"^[a-z0-9_]+\.zip$")
+PLUGIN_NAME_RE = re.compile(r"^[a-z0-9_]+$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+# 插件包安装后写入的标记（记录 zip 的 sha256，供更新检测；不属于插件自身文件）
+BUNDLE_MARKER = ".tt_installed.json"
 
 
 def _mirror_urls(url: str) -> list[str]:
@@ -229,20 +245,31 @@ def _matches_expected(blob: bytes, expected_sha: str | None, expected_size: int 
     return False
 
 
+def _is_bundle_entry(entry: dict[str, Any]) -> bool:
+    """条目指向 .zip 插件包（新格式）；否则按旧单文件 .py 处理。"""
+    return entry.get("format") == "bundle" or str(entry.get("file") or "").lower().endswith(".zip")
+
+
 def _validate_entry(entry: dict[str, Any]) -> str:
     """校验 registry 条目，返回文件名；不合法抛 ValueError。"""
     url = entry.get("url")
     if not isinstance(url, str) or not url.startswith(ALLOWED_URL_PREFIX):
         raise ValueError("插件下载地址不在官方仓库范围内")
     file_name = entry.get("file")
-    if not isinstance(file_name, str) or not PLUGIN_FILE_RE.match(file_name):
-        raise ValueError("插件文件名不合法")
+    if _is_bundle_entry(entry):
+        if not isinstance(file_name, str) or not PLUGIN_BUNDLE_RE.match(file_name):
+            raise ValueError("插件包文件名不合法")
+        limit, limit_msg = MAX_BUNDLE_BYTES, "插件包超过 10 MB 上限"
+    else:
+        if not isinstance(file_name, str) or not PLUGIN_FILE_RE.match(file_name):
+            raise ValueError("插件文件名不合法")
+        limit, limit_msg = MAX_PLUGIN_BYTES, "插件超过 2 MB 上限"
     digest = entry.get("sha256")
     if not isinstance(digest, str) or not SHA256_RE.match(digest):
         raise ValueError("插件 sha256 不合法")
     size = entry.get("size")
-    if isinstance(size, int) and size > MAX_PLUGIN_BYTES:
-        raise ValueError("插件超过 2 MB 上限")
+    if isinstance(size, int) and size > limit:
+        raise ValueError(limit_msg)
     return file_name
 
 
@@ -252,6 +279,125 @@ def _plugin_path(file_name: str) -> Path:
     if target.parent != root:
         raise ValueError("插件路径越界")
     return target
+
+
+def _package_dir(source_id: str) -> Path:
+    """插件包安装目录：plugins/<source_id>/（source_id 必须是安全文件名）。"""
+    if not PLUGIN_NAME_RE.match(source_id):
+        raise ValueError("插件 source_id 不合法")
+    root = app_config.PLUGINS_DIR.resolve()
+    target = (root / source_id).resolve()
+    if target.parent != root:
+        raise ValueError("插件路径越界")
+    return target
+
+
+def _bundle_matches(blob: bytes, expected_sha: str | None, expected_size: int | None) -> bool:
+    """插件包是二进制 zip：直接比对原始字节的 sha256/大小，不做换行归一化。"""
+    if not expected_sha:
+        return True
+    if expected_size is not None and len(blob) != expected_size:
+        return False
+    return hashlib.sha256(blob).hexdigest() == expected_sha
+
+
+def _entry_path(pkg_dir: Path, manifest: dict[str, Any]) -> Path:
+    """校验 manifest 的 entry 并返回入口 .py 的绝对路径（必须在包目录内）。"""
+    entry = manifest.get("entry")
+    if not isinstance(entry, str) or not entry.strip():
+        raise ValueError("plugin.json 缺少 entry（入口 .py 相对路径）")
+    root = pkg_dir.resolve()
+    path = (pkg_dir / entry).resolve()
+    if root not in path.parents or path.suffix != ".py" or not path.is_file():
+        raise ValueError(f"插件包 entry 不合法或不存在：{entry}")
+    return path
+
+
+def _extract_bundle(data: bytes, dest: Path, expected_source_id: str | None = None) -> dict[str, Any]:
+    """安全解压插件包到 dest，校验文件路径/符号链接/体积，返回 manifest。"""
+    dest = dest.resolve()
+    dest.mkdir(parents=True, exist_ok=True)
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile as e:
+        raise ValueError("插件包不是有效的 zip 文件") from e
+    with zf:
+        infos = zf.infolist()
+        if len(infos) > MAX_BUNDLE_FILES:
+            raise ValueError(f"插件包文件数超过 {MAX_BUNDLE_FILES} 上限")
+        seen: set[str] = set()
+        total = 0
+        for info in infos:
+            raw_name = info.filename
+            name = raw_name.replace("\\", "/")
+            if not name or name.startswith("/") or re.match(r"^[A-Za-z]:", name):
+                raise ValueError(f"插件包包含非法路径：{raw_name}")
+            if any(part == ".." for part in Path(name).parts):
+                raise ValueError(f"插件包包含非法路径：{raw_name}")
+            mode = (info.external_attr >> 16) & 0o170000
+            if mode == 0o120000:
+                raise ValueError("插件包不允许包含符号链接")
+            target_path = (dest / name).resolve()
+            if target_path != dest and dest not in target_path.parents:
+                raise ValueError(f"插件包包含非法路径：{raw_name}")
+            if info.is_dir() or name.endswith("/"):
+                target_path.mkdir(parents=True, exist_ok=True)
+                continue
+            total += info.file_size
+            if total > MAX_BUNDLE_UNCOMPRESSED_BYTES:
+                raise ValueError("插件包解压后超过大小上限")
+            if name in seen:
+                raise ValueError(f"插件包包含重复文件：{name}")
+            seen.add(name)
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info) as src, target_path.open("wb") as out:
+                shutil.copyfileobj(src, out)
+
+    manifest_path = dest / PACKAGE_MANIFEST
+    if not manifest_path.is_file():
+        raise ValueError(f"插件包缺少 {PACKAGE_MANIFEST}")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ValueError(f"{PACKAGE_MANIFEST} 无法解析：{e}") from e
+    if not isinstance(manifest, dict):
+        raise ValueError(f"{PACKAGE_MANIFEST} 必须是 JSON 对象")
+    declared = manifest.get("source_id")
+    if expected_source_id is not None and isinstance(declared, str) and declared and declared != expected_source_id:
+        raise ValueError("plugin.json 的 source_id 与 registry 不一致")
+    _entry_path(dest, manifest)
+    return manifest
+
+
+def _write_marker(pkg_dir: Path, source_id: str, digest: str, version: Any) -> None:
+    payload = {"source_id": source_id, "sha256": digest, "version": version}
+    (pkg_dir / BUNDLE_MARKER).write_text(
+        json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+    )
+
+
+def _read_marker_sha(pkg_dir: Path) -> str | None:
+    try:
+        data = json.loads((pkg_dir / BUNDLE_MARKER).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    sha = data.get("sha256") if isinstance(data, dict) else None
+    return sha if isinstance(sha, str) else None
+
+
+def _cleanup_other_format(source_id: str, keep_bundle: bool) -> None:
+    """同 source_id 从单文件格式切到包格式（或反向）时清掉旧形态，避免重复注册。"""
+    if not PLUGIN_NAME_RE.match(source_id):
+        return
+    root = app_config.PLUGINS_DIR.resolve()
+    if keep_bundle:
+        legacy = root / f"{source_id}.py"
+        if legacy.is_file():
+            legacy.unlink(missing_ok=True)
+    else:
+        pkg = root / source_id
+        if (pkg / PACKAGE_MANIFEST).is_file():
+            shutil.rmtree(pkg, ignore_errors=True)
 
 
 def _load_module_source_ids(tmp_path: Path) -> list[str]:
@@ -277,8 +423,71 @@ def _verify_import(tmp_path: Path, source_id: str) -> None:
         raise ValueError("插件没有注册 registry 中声明的 source_id")
 
 
+def _install_bundle(entry: dict[str, Any], _retry: bool = True) -> dict[str, Any]:
+    source_id = str(entry.get("source_id") or "")
+    if not PLUGIN_NAME_RE.match(source_id):
+        raise ValueError("source_id 不合法")
+    file_name = _validate_entry(entry)
+    try:
+        data = _get_first(_mirror_urls(str(entry["url"])), timeout=20.0)
+    except Exception as e:
+        raise ValueError(f"插件下载失败（官方与镜像均不可达）：{e}") from e
+    if len(data) == 0:
+        raise ValueError("插件下载为空")
+    if len(data) > MAX_BUNDLE_BYTES:
+        raise ValueError("插件包超过 10 MB 上限")
+    expected_sha = entry.get("sha256")
+    expected_size = entry.get("size") if isinstance(entry.get("size"), int) else None
+    if not _bundle_matches(data, expected_sha, expected_size):
+        # 和单文件一样：指纹不符先怀疑 registry 缓存过期，刷新重试一次。
+        fresh = _fresh_entry(source_id, entry) if _retry else None
+        if fresh is not None and _is_bundle_entry(fresh):
+            log.info("plugin registry stale for %s, retrying with fresh entry", source_id)
+            return _install(fresh, _retry=False)
+        raise ValueError("插件 sha256 校验失败（registry 声明与实际文件不一致）")
+    digest = hashlib.sha256(data).hexdigest()
+
+    root = app_config.PLUGINS_DIR.resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    tmp_dir: Path | None = root / f"_extract_{os.getpid()}_{time.time_ns()}"
+    target = _package_dir(source_id)
+    backup: Path | None = None
+    try:
+        tmp_dir.mkdir(parents=False, exist_ok=False)
+        manifest = _extract_bundle(data, tmp_dir, expected_source_id=source_id)
+        _verify_import(_entry_path(tmp_dir, manifest), source_id)
+        _write_marker(tmp_dir, source_id, digest, manifest.get("version"))
+        if target.exists():
+            backup = target.with_name(f".old_{source_id}_{time.time_ns()}")
+            os.replace(target, backup)
+        os.replace(tmp_dir, target)
+        tmp_dir = None
+        if backup is not None:
+            shutil.rmtree(backup, ignore_errors=True)
+            backup = None
+    except Exception:
+        if tmp_dir is not None and tmp_dir.exists():
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        if backup is not None and backup.exists() and not target.exists():
+            os.replace(backup, target)
+        raise
+
+    _cleanup_other_format(source_id, keep_bundle=True)
+    reload_plugins()
+    log.info("plugin bundle installed: %s (%s)", source_id, file_name)
+    return {
+        "ok": True,
+        "source_id": source_id,
+        "installed_sha": digest,
+        "format": "bundle",
+        "version": manifest.get("version"),
+    }
+
+
 def _install(entry: dict[str, Any], _retry: bool = True) -> dict[str, Any]:
     source_id = str(entry.get("source_id") or "")
+    if _is_bundle_entry(entry):
+        return _install_bundle(entry, _retry)
     file_name = _validate_entry(entry)
     target = _plugin_path(file_name)
 
@@ -312,17 +521,60 @@ def _install(entry: dict[str, Any], _retry: bool = True) -> dict[str, Any]:
         tmp_path.unlink(missing_ok=True)
         raise
 
+    _cleanup_other_format(source_id, keep_bundle=False)
     reload_plugins()
     log.info("plugin installed: %s (%s)", source_id, file_name)
     return {"ok": True, "source_id": source_id, "installed_sha": digest}
 
 
-def install_from_upload(file_name: str, data: bytes) -> dict[str, Any]:
-    """从用户本地的 .py 文件安装插件。
+def _install_bundle_upload(name: str, data: bytes) -> dict[str, Any]:
+    """从本地 .zip 插件包安装（与市场安装同等的路径/体积/试导入校验）。"""
+    if not data:
+        raise ValueError("插件文件为空")
+    if len(data) > MAX_BUNDLE_BYTES:
+        raise ValueError("插件包超过 10 MB 上限")
+    root = app_config.PLUGINS_DIR.resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    tmp_dir: Path | None = root / f"_extract_{os.getpid()}_{time.time_ns()}"
+    target: Path | None = None
+    backup: Path | None = None
+    try:
+        tmp_dir.mkdir(parents=False, exist_ok=False)
+        manifest = _extract_bundle(data, tmp_dir)
+        source_id = manifest.get("source_id")
+        if not isinstance(source_id, str) or not PLUGIN_NAME_RE.match(source_id):
+            raise ValueError("plugin.json 缺少合法的 source_id")
+        ids = _load_module_source_ids(_entry_path(tmp_dir, manifest))
+        if source_id not in ids:
+            raise ValueError("plugin.json 声明的 source_id 与插件代码不一致")
+        digest = hashlib.sha256(data).hexdigest()
+        _write_marker(tmp_dir, source_id, digest, manifest.get("version"))
+        target = _package_dir(source_id)
+        if target.exists():
+            backup = target.with_name(f".old_{source_id}_{time.time_ns()}")
+            os.replace(target, backup)
+        os.replace(tmp_dir, target)
+        tmp_dir = None
+        if backup is not None:
+            shutil.rmtree(backup, ignore_errors=True)
+            backup = None
+    except Exception:
+        if tmp_dir is not None and tmp_dir.exists():
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        if backup is not None and backup.exists() and target is not None and not target.exists():
+            os.replace(backup, target)
+        raise
+    _cleanup_other_format(source_id, keep_bundle=True)
+    reload_plugins()
+    log.info("plugin bundle installed from file: %s (%s)", source_id, name)
+    return {"ok": True, "source_id": source_id, "source_ids": ids, "file": name, "format": "bundle"}
 
-    存在的意义：插件源在 GitHub，网络到不了的时候市场整个不可用；而插件本身
-    就是一个几十 KB 的 Python 文件，让用户从别人那儿拷一个过来直接装，
-    比让他先解决网络问题现实得多。
+
+def install_from_upload(file_name: str, data: bytes) -> dict[str, Any]:
+    """从用户本地的 .py / .zip 文件安装插件。
+
+    存在的意义：插件源在 GitHub，网络到不了的时候市场整个不可用；让用户从别人
+    那儿拷一个插件文件过来直接装，比让他先解决网络问题现实得多。
 
     安全上不比市场宽松：文件名白名单、大小上限、落盘前必须试导入成功。
     """
@@ -331,6 +583,10 @@ def install_from_upload(file_name: str, data: bytes) -> dict[str, Any]:
     if "/" in file_name or "\\" in file_name:
         raise ValueError("插件文件名不能包含路径分隔符")
     name = Path(file_name).name
+    if name.lower().endswith(".zip"):
+        if not PLUGIN_BUNDLE_RE.match(name):
+            raise ValueError("插件包文件名只能是 [a-z0-9_].zip 形式")
+        return _install_bundle_upload(name, data)
     if not PLUGIN_FILE_RE.match(name):
         raise ValueError("插件文件名只能是 [a-z0-9_].py 形式")
     if not data:
@@ -350,6 +606,8 @@ def install_from_upload(file_name: str, data: bytes) -> dict[str, Any]:
     except Exception:
         tmp_path.unlink(missing_ok=True)
         raise
+    if len(ids) == 1:
+        _cleanup_other_format(ids[0], keep_bundle=False)
     reload_plugins()
     log.info("plugin installed from file: %s (%s)", name, ", ".join(ids))
     return {"ok": True, "source_id": ids[0], "source_ids": ids, "file": name}
@@ -369,10 +627,16 @@ def uninstall(source_id: str) -> dict[str, Any]:
     if entry is None:
         raise ValueError("registry 中没有这个插件，拒绝删除")
     file_name = _validate_entry(entry)
-    target = _plugin_path(file_name)
-    if not target.exists():
-        raise ValueError("插件尚未安装")
-    target.unlink()
+    if _is_bundle_entry(entry):
+        target = _package_dir(source_id)
+        if not (target / PACKAGE_MANIFEST).is_file():
+            raise ValueError("插件尚未安装")
+        shutil.rmtree(target)
+    else:
+        target = _plugin_path(file_name)
+        if not target.exists():
+            raise ValueError("插件尚未安装")
+        target.unlink()
     reload_plugins()
     log.info("plugin removed: %s (%s)", source_id, file_name)
     return {"ok": True, "source_id": source_id}
@@ -393,16 +657,28 @@ def list_plugins() -> dict[str, Any]:
     for entry in _entries(registry):
         source_id = entry.get("source_id")
         file_name = entry.get("file")
-        if not isinstance(source_id, str) or not isinstance(file_name, str) or not PLUGIN_FILE_RE.match(file_name):
+        if not isinstance(source_id, str) or not isinstance(file_name, str):
             continue
-        path = _plugin_path(file_name)
-        installed = path.is_file()
-        local_sha = _sha256(path) if installed else None
-        expected = entry.get("sha256")
-        expected_size = entry.get("size") if isinstance(entry.get("size"), int) else None
-        # 用换行无关的比较：否则本地存的 LF 文件永远对不上 registry 里的 CRLF 哈希，
-        # 每个插件都会显示成「本地已修改 / 可更新」。
-        same = bool(installed and _matches_expected(path.read_bytes(), expected, expected_size))
+        bundle = _is_bundle_entry(entry)
+        if bundle:
+            if not PLUGIN_NAME_RE.match(source_id) or not PLUGIN_BUNDLE_RE.match(file_name):
+                continue
+            target = _package_dir(source_id)
+            installed = (target / PACKAGE_MANIFEST).is_file()
+            local_sha = _read_marker_sha(target) if installed else None
+            expected = entry.get("sha256")
+            same = bool(installed and expected and local_sha == expected)
+        else:
+            if not PLUGIN_FILE_RE.match(file_name):
+                continue
+            path = _plugin_path(file_name)
+            installed = path.is_file()
+            local_sha = _sha256(path) if installed else None
+            expected = entry.get("sha256")
+            expected_size = entry.get("size") if isinstance(entry.get("size"), int) else None
+            # 用换行无关的比较：否则本地存的 LF 文件永远对不上 registry 里的 CRLF 哈希，
+            # 每个插件都会显示成「本地已修改 / 可更新」。
+            same = bool(installed and _matches_expected(path.read_bytes(), expected, expected_size))
         layers = entry.get("layers")
         items.append(
             {
@@ -411,6 +687,10 @@ def list_plugins() -> dict[str, Any]:
                 "group": entry.get("group") or "",
                 "needs_internet": bool(entry.get("needs_internet")),
                 "file": file_name,
+                "format": "bundle" if bundle else "single",
+                "version": entry.get("version") or "",
+                "description": entry.get("description") or "",
+                "author": entry.get("author") or "",
                 "size": entry.get("size") if isinstance(entry.get("size"), int) else None,
                 "layer_count": len(layers) if isinstance(layers, list) else 0,
                 "installed": installed,

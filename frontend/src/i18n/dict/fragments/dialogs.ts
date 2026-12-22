@@ -90,6 +90,7 @@ export const dialogs = {
     /** ── 订阅面板（SubscriptionDialog，老端独有） ────────── */
     subscription: {
       title: '订阅',
+      tabMarket: '插件市场',
       /** 顶部说明 */
       intro: '订阅外部日历数据源，打开日历时自动保持最新。新增自定义订阅后需由你的 agent 完成适配（应用内会提示）。',
       /** 待适配提醒标题，{n} 为数量 */
@@ -248,6 +249,7 @@ export const dialogs = {
 
     subscription: {
       title: 'Subscriptions',
+      tabMarket: 'Plugin market',
       intro: 'Subscribe to external calendar sources and keep them fresh automatically when you open the app. New custom subscriptions need to be adapted by your agent (the app will prompt you).',
       pendingCount: '{n} subscriptions pending adaptation',
       pendingHint: 'Open the TT_Calendar folder with your agent software and remind it that a new subscription needs adaptation (the agent will read the registration info in the "Pending" cards below and follow docs/SUBSCRIPTION_SPEC.md).',

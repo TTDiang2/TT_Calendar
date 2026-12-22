@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import zipfile
 
 import pytest
 
@@ -232,3 +234,149 @@ def test_sha_check_tolerates_newline_differences():
     assert plugins_api._matches_expected(crlf, sha_lf, len(lf))
     # 内容真的不同时仍然要拦住
     assert not plugins_api._matches_expected(b"print(3)\n", sha_lf, len(lf))
+
+
+# ---------------------------------------------------------------------------
+# 插件包（.zip：plugin.json + entry + 数据文件）
+# ---------------------------------------------------------------------------
+
+BUNDLE_CODE = b"""import json
+from pathlib import Path
+from tt_calendar.sources.base import Source
+from tt_calendar.models import ImportResult
+
+_DATA = json.loads((Path(__file__).resolve().parent / "data.json").read_text(encoding="utf-8"))
+
+class BundleSource(Source):
+    source_id = "demo_bundle"
+    display_name = _DATA["name"]
+
+    async def fetch(self, start, end, **kw):
+        return [], ImportResult(source=self.source_id, layer_id="demo_bundle")
+"""
+
+
+def _make_bundle(extra_files: dict[str, bytes | str] | None = None,
+                 manifest: dict | None = None) -> bytes:
+    files: dict[str, bytes | str] = {
+        "plugin.json": json.dumps(manifest or {"source_id": "demo_bundle", "entry": "main.py", "version": "1.0.0"}),
+        "main.py": BUNDLE_CODE,
+        "data.json": json.dumps({"name": "Demo Bundle"}),
+    }
+    files.update(extra_files or {})
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, content in files.items():
+            zf.writestr(name, content.encode("utf-8") if isinstance(content, str) else content)
+    return buf.getvalue()
+
+
+def _setup_bundle(tmp_path, monkeypatch, zbytes: bytes, **overrides):
+    monkeypatch.setattr(app_config, "PLUGINS_DIR", tmp_path / "plugins")
+    monkeypatch.setattr(app_config, "DATA_DIR", tmp_path / "data")
+    (tmp_path / "data").mkdir(exist_ok=True)
+    entry = {
+        "source_id": "demo_bundle",
+        "display_name": "Demo Bundle",
+        "file": "demo_bundle.zip",
+        "format": "bundle",
+        "url": plugins_api.ALLOWED_URL_PREFIX + "demo_bundle.zip",
+        "sha256": hashlib.sha256(zbytes).hexdigest(),
+        "size": len(zbytes),
+        "protocol_version": 2,
+        "version": "1.0.0",
+        "description": "带数据文件的插件包",
+        "author": "tester",
+        "layers": [{"layer_id": "demo_bundle"}],
+    }
+    entry.update(overrides)
+    registry_bytes = json.dumps({"schema_version": 1, "protocol_version": 2, "plugins": [entry]}).encode("utf-8")
+
+    def fake_get(url, timeout=10.0):
+        if url.endswith("/registry.json"):
+            return registry_bytes
+        return zbytes
+
+    monkeypatch.setattr(plugins_api, "_http_get", fake_get)
+    reload_plugins()
+    return entry
+
+
+def test_install_bundle_with_data_file_and_uninstall(tmp_path, monkeypatch):
+    """多文件插件包：zip 解压到 plugins/<source_id>/，入口能与同目录数据文件一起工作。"""
+    zbytes = _make_bundle()
+    _setup_bundle(tmp_path, monkeypatch, zbytes)
+
+    listed = plugins_api.list_plugins()["plugins"][0]
+    assert listed["format"] == "bundle"
+    assert listed["version"] == "1.0.0"
+    assert listed["description"] == "带数据文件的插件包"
+    assert listed["installed"] is False
+
+    result = plugins_api.install("demo_bundle")
+    assert result["ok"] is True and result["format"] == "bundle"
+
+    pkg = tmp_path / "plugins" / "demo_bundle"
+    assert (pkg / "plugin.json").is_file()
+    assert (pkg / "data.json").is_file()
+    assert (pkg / "main.py").is_file()
+
+    from tt_calendar.sources import get_source
+
+    src = get_source("demo_bundle")
+    assert src is not None and src.display_name == "Demo Bundle"
+
+    after = plugins_api.list_plugins()["plugins"][0]
+    assert after["installed"] is True
+    assert after["update_available"] is False
+    assert after["installed_sha"] == hashlib.sha256(zbytes).hexdigest()
+
+    plugins_api.uninstall("demo_bundle")
+    assert not pkg.exists()
+    assert "demo_bundle" not in all_source_ids()
+
+
+def test_bundle_rejects_zip_slip(tmp_path, monkeypatch):
+    zbytes = _make_bundle({"../evil.txt": "x"})
+    _setup_bundle(tmp_path, monkeypatch, zbytes)
+
+    with pytest.raises(ValueError, match="非法路径"):
+        plugins_api.install("demo_bundle")
+    plugins_dir = tmp_path / "plugins"
+    assert not (tmp_path / "evil.txt").exists()
+    assert list(plugins_dir.glob("_extract_*")) == []
+    assert not (plugins_dir / "demo_bundle").exists()
+
+
+def test_bundle_rejects_mismatched_manifest_source_id(tmp_path, monkeypatch):
+    zbytes = _make_bundle(manifest={"source_id": "other_id", "entry": "main.py"})
+    _setup_bundle(tmp_path, monkeypatch, zbytes)
+
+    with pytest.raises(ValueError, match="source_id"):
+        plugins_api.install("demo_bundle")
+    assert list((tmp_path / "plugins").glob("_extract_*")) == []
+
+
+def test_install_from_upload_accepts_bundle(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_config, "PLUGINS_DIR", tmp_path / "plugins")
+    monkeypatch.setattr(app_config, "DATA_DIR", tmp_path / "data")
+    (tmp_path / "data").mkdir(exist_ok=True)
+    reload_plugins()
+
+    zbytes = _make_bundle()
+    result = plugins_api.install_from_upload("demo_bundle.zip", zbytes)
+    assert result["format"] == "bundle"
+    assert result["source_id"] == "demo_bundle"
+    assert (tmp_path / "plugins" / "demo_bundle" / "data.json").is_file()
+    assert "demo_bundle" in all_source_ids()
+
+
+def test_install_from_upload_rejects_bad_zip_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_config, "PLUGINS_DIR", tmp_path / "plugins")
+    monkeypatch.setattr(app_config, "DATA_DIR", tmp_path / "data")
+    (tmp_path / "data").mkdir(exist_ok=True)
+
+    with pytest.raises(ValueError, match="zip"):
+        plugins_api.install_from_upload("Evil.zip", _make_bundle())
+    with pytest.raises(ValueError, match="路径分隔符"):
+        plugins_api.install_from_upload("../evil.zip", _make_bundle())

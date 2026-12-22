@@ -190,15 +190,50 @@ async def fetch(self, start, end, **kwargs):
 
 ## 6. 分发与注册
 
-当前实现：**把 `.py` 放进 `plugins/` 目录即注册**（懒加载扫描，坏插件只记日志不影响启动）。
 TT Calendar 主仓库不捆绑任何插件；插件统一发布在社区仓库：
 
 > **插件仓库** → https://github.com/TTDiang2/TT_Calendar_Plugins
-> 用户从这里下载 `.py` 放进本地 `plugins/` 即完成安装（README 有详述）。
+> 应用内入口：顶栏订阅按钮 → **插件市场** tab，可查看 `registry.json` 里列出的插件并安装/更新/卸载。
+
+支持两种插件形态：
+
+### 6.1 单文件插件（旧格式，继续兼容）
+
+把 `xxx.py` 放进 `plugins/` 目录即注册（懒加载扫描，坏插件只记日志不影响启动）。
+
+### 6.2 插件包（v3.1+，推荐带数据文件的插件）
+
+目录结构（安装后落在 `plugins/<source_id>/`）：
+
+```
+plugins/holidays/
+├── plugin.json          # manifest（必需）
+├── holidays.py          # entry 指向的入口 .py（必需）
+└── holidays_data.json   # 数据/资源文件（可选，入口用 Path(__file__).parent 读取）
+```
+
+`plugin.json`：
+
+```json
+{
+  "schema_version": 1,
+  "source_id": "holidays",
+  "display_name": "全球交易所休市日历",
+  "version": "1.0.0",
+  "description": "全球主要交易所休市日历（含中国内地调休上班日）",
+  "entry": "holidays.py",
+  "protocol_version": 2
+}
+```
+
+- `entry` 必须是包内相对路径的 `.py`（不能 `..` 越界）；加载器只加载 entry，**不会**扫描包内其它 `.py`（`gen_*.py` 这类维护脚本可放包内但不会被执行）。
+- 插件仓库里把源码目录放在根目录 `<source_id>/` 下，`tools/gen_registry.py` 会生成确定性的 `<source_id>.zip` 并把 registry 条目标记为 `"format": "bundle"`；市场安装时解压到 `plugins/<source_id>/`。
+- 旧客户端（<3.1）只认单文件 `.py`，会忽略 bundle 条目（不会装坏）。
 
 完整范例请看插件仓库里的实现：
 - `jisilu.py`：最简（无 field_specs）
 - `investing.py`：完整（curl_cffi CF 绕过 + cookie + 图层播种迁移 + field_specs + 事件字段 UI 规格）
+- `holidays/`：插件包范例（`py + json` 多文件，含 21 个图层与年度快照）
 
 ## 7. 测试建议
 

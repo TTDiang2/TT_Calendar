@@ -75,6 +75,7 @@ export const zhHant: DeepPartialDict<Dict> = {
     },
     subscription: {
       title: '訂閱',
+      tabMarket: '外掛市集',
       intro: '訂閱外部日曆數據源，打開日曆時自動保持最新。新增自訂訂閱後需由你的 agent 完成適配（應用內會提示）。',
       pendingCount: '有 {n} 個訂閱待適配',
       pendingHint: '請把 TT_Calendar 資料夾用您的 agent 軟件打開，並提醒 agent 有新的訂閱要做適配 （agent 將讀取下方「待適配」卡片裡的登記信息，按 docs/SUBSCRIPTION_SPEC.md 完成適配）。',

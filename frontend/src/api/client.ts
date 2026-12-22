@@ -422,6 +422,10 @@ export interface PluginMarketItem {
   group: string
   needs_internet: boolean
   file: string
+  format?: 'single' | 'bundle'
+  version?: string
+  description?: string
+  author?: string
   size: number | null
   layer_count: number
   installed: boolean

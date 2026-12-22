@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import sys
 from datetime import date as date_t
@@ -286,3 +287,84 @@ def test_refresh_window_from_source_declaration():
     # 窗口语义：start = today - past_days；end = today + future_days
     assert (today - timedelta(days=src.refresh_past_days)) < today
     assert (today + timedelta(days=src.refresh_future_days)) > today
+
+
+# ---------------------------------------------------------------------------
+# 插件包（多文件目录 + plugin.json）
+# ---------------------------------------------------------------------------
+
+_PKG_CODE = (
+    "import json\n"
+    "from pathlib import Path\n"
+    "from tt_calendar.sources.base import Source, LayerSpec\n"
+    "from tt_calendar.models import ImportResult\n"
+    "_DATA = json.loads((Path(__file__).resolve().parent / 'data.json').read_text(encoding='utf-8'))\n"
+    "class PackageSource(Source):\n"
+    "    source_id = 'pkg_source'\n"
+    "    display_name = _DATA['name']\n"
+    "    def layer_specs(self):\n"
+    "        return [LayerSpec(layer_id='pkg_layer', display_name='Pkg Layer')]\n"
+    "    async def fetch(self, start, end, **kw):\n"
+    "        return [], ImportResult(source='pkg_source', layer_id='pkg_layer')\n"
+)
+
+
+def _set_plugins_dir(monkeypatch, tmp_path):
+    from tt_calendar import config as cfg
+    import tt_calendar.sources as reg
+
+    pdir = tmp_path / "plugins"
+    monkeypatch.setattr(cfg, "PLUGINS_DIR", pdir)
+    monkeypatch.setattr(reg, "_PLUGINS", None)
+    monkeypatch.setattr(reg, "_LOAD_ERRORS", None)
+    return pdir, reg
+
+
+def test_package_plugin_loads_entry_and_data_file(tmp_path, monkeypatch):
+    """插件包：plugin.json 的 entry 指向入口，同目录数据文件可读；非入口 .py 不加载。"""
+    pdir, reg = _set_plugins_dir(monkeypatch, tmp_path)
+    pkg = pdir / "pkg_source"
+    pkg.mkdir(parents=True)
+    (pkg / "plugin.json").write_text(json.dumps({"source_id": "pkg_source", "entry": "main.py"}), encoding="utf-8")
+    (pkg / "main.py").write_text(_PKG_CODE, encoding="utf-8")
+    (pkg / "data.json").write_text(json.dumps({"name": "Package Source"}), encoding="utf-8")
+    # 辅助脚本不应被加载（它抛异常）
+    (pkg / "gen_data.py").write_text("raise RuntimeError('should not load')\n", encoding="utf-8")
+
+    try:
+        found = reg._discover_plugins()
+        assert "pkg_source" in found
+        assert found["pkg_source"].display_name == "Package Source"
+        assert reg.load_errors() == {}
+    finally:
+        monkeypatch.setattr(reg, "_PLUGINS", None)
+        monkeypatch.setattr(reg, "_LOAD_ERRORS", None)
+
+
+def test_package_rejects_bad_entry_and_source_mismatch(tmp_path, monkeypatch):
+    pdir, reg = _set_plugins_dir(monkeypatch, tmp_path)
+    good = pdir / "pkg_source"
+    good.mkdir(parents=True)
+    (good / "plugin.json").write_text(json.dumps({"source_id": "pkg_source", "entry": "main.py"}), encoding="utf-8")
+    (good / "main.py").write_text(_PKG_CODE, encoding="utf-8")
+    (good / "data.json").write_text(json.dumps({"name": "Package Source"}), encoding="utf-8")
+
+    bad = pdir / "bad_entry"
+    bad.mkdir()
+    (bad / "plugin.json").write_text(json.dumps({"entry": "../pkg_source/main.py"}), encoding="utf-8")
+
+    mismatch = pdir / "mismatch"
+    mismatch.mkdir()
+    (mismatch / "main.py").write_text(_PKG_CODE, encoding="utf-8")
+    (mismatch / "data.json").write_text(json.dumps({"name": "Package Source"}), encoding="utf-8")
+    (mismatch / "plugin.json").write_text(json.dumps({"source_id": "other_id", "entry": "main.py"}), encoding="utf-8")
+
+    try:
+        found = reg._discover_plugins()
+        assert "pkg_source" in found
+        errors = reg.load_errors()
+        assert "bad_entry/plugin.json" in errors
+        assert "mismatch/plugin.json" in errors
+    finally:
+        monkeypatch.setattr(reg, "_PLUGINS", None)
+        monkeypatch.setattr(reg, "_LOAD_ERRORS", None)

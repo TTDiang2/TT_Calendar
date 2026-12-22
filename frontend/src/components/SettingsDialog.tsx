@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Trash2, FileArchive, Copy } from 'lucide-react'
 import { Modal, Field } from './ui/Modal'
-import { PluginManager } from './PluginManager'
 import { UpdateSection } from './UpdateSection'
 import {
   toggleLayer, importSource, getSources, getLayerSubActions, updateLayerConfig, deleteLayer,
@@ -144,7 +143,6 @@ export function SettingsDialog({ layers, onToggleLayer, defaultStart, defaultEnd
         <BusyConfigSection />
         <ReminderConfigSection />
         <SyncConfigSection />
-        <PluginManager />
         <UpdateSection />
         <DiagnosticsSection />
       </div>
