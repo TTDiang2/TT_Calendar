@@ -1,11 +1,11 @@
 {
-  "version": "3.1.1",
-  "notes": "3.1.1 — 插件市场刷新修复\n\n· 刷新列表强制绕过 6 小时 registry 缓存，新上架插件立即可见\n· 插件市场镜像补齐 gh-proxy.com（与自动更新同组兜底源）",
-  "pub_date": "2026-12-22T07:36:21Z",
+  "version": "3.1.2",
+  "notes": "3.1.2 — 插件安装后自动建订阅并拉取\n\n· 安装插件后自动播种图层、创建订阅记录并触发一次 refresh-due\n· 启动时为已安装插件补齐缺失的订阅记录（修复老状态）\n· 插件市场安装后自动刷新视图\n· holidays 插件升级 1.0.1：跨年刷新覆盖全区间、远处未发布年份不再误报 error",
+  "pub_date": "2026-12-22T09:11:28Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcGd0Q2lZeUtyTHQzNkZudmIyRVhUcWh6c0tNeGIvcU9xdlRtbFlrck9HSTF0bUNyNVk3cTZlaVdTRDBQNzRqY2p4Mk9mN2svUnozMklZQi90S285c0J6WTd5akMzQWdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTI0OTU0CWZpbGU6VFQgQ2FsZW5kYXJfMy4xLjFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4xCnBCSG84eG1PNXR0WnhYVVJrYzhhZm1mWkpNak1KeEdabG5JdkF3VFAyWXRXTnZNdlFla1ZicmUzSUcyR0xwM3M5VDIzVXpucTVwMlJqRklIVXhkckNRPT0K",
-      "url": "https://ghfast.top/https://github.com/TTDiang2/TT_Calendar/releases/download/v3.1.1/TT-Calendar-Setup-3.1.1.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRcGd0Q2lZeUtyTGtVbTEvUHNvM3lXa1F0QXhFSFJmKzA5TUdieXJZbGU2WklhSGxMQjVTdGR4clJ3RXlyUG5xbGZxc21GQmlJY3h3RzVycVRodDQrbWp6SXVwZy8vV0FzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTMwNjc0CWZpbGU6VFQgQ2FsZW5kYXJfMy4xLjJfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjMuMS4yCjNGWmFzNWhpQkVGOUVGRFFCWVVuWnVUN3lmY3RobjJSejVYem5ZcDRoT3RBWklMS2RwUlBSVENHV1BSLzFudjZsUjhWSEQxUk5sQzNWVGdPaHRiRkNBPT0K",
+      "url": "https://ghfast.top/https://github.com/TTDiang2/TT_Calendar/releases/download/v3.1.2/TT-Calendar-Setup-3.1.2.exe"
     }
   }
 }
