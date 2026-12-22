@@ -7,7 +7,7 @@ a = Analysis(
     ['backend\\main.py'],
     pathex=['.'],
     binaries=[],
-    datas=[],
+    datas=[('docs/SUBSCRIPTION_PLUGIN_GUIDE.md', 'docs')],
     hiddenimports=[
         'uvicorn.logging', 'uvicorn.protocols.http.auto', 'uvicorn.protocols.websockets.auto', 'uvicorn.lifespan.on',
         # borax is imported statically (tt_calendar/utils/lunar_utils.py) but force-bundle it

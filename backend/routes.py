@@ -13,6 +13,7 @@ from datetime import date as date_t, datetime, timedelta
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from tt_calendar import backup, db, onboarding
@@ -1468,3 +1469,17 @@ async def install_plugin_file(file: UploadFile = File(...)):
 @router.post("/plugins/reload")
 def reload_plugins_endpoint():
     return plugins_api.reload_all()
+
+
+@router.get("/plugins/guide")
+def get_plugin_guide():
+    """下载插件开发手册（随应用打包，离线可用）。"""
+    try:
+        text = plugins_api.guide_text()
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    return PlainTextResponse(
+        text,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="tt-calendar-plugin-guide.md"'},
+    )

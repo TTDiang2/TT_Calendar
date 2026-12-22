@@ -380,3 +380,21 @@ def test_install_from_upload_rejects_bad_zip_name(tmp_path, monkeypatch):
         plugins_api.install_from_upload("Evil.zip", _make_bundle())
     with pytest.raises(ValueError, match="路径分隔符"):
         plugins_api.install_from_upload("../evil.zip", _make_bundle())
+
+
+def test_plugin_guide_includes_repo_url_and_bundle_spec():
+    """随应用分发的手册必须包含插件仓库地址与新插件包规范。"""
+    text = plugins_api.guide_text()
+    assert "TT_Calendar_Plugins" in text
+    assert "plugin.json" in text
+    assert "bundle" in text
+    assert "https://github.com/TTDiang2/TT_Calendar_Plugins" in text
+
+
+def test_plugin_guide_endpoint_returns_downloadable_markdown():
+    from backend.routes import get_plugin_guide
+
+    resp = get_plugin_guide()
+    assert resp.status_code == 200
+    assert "TT_Calendar_Plugins" in resp.body.decode("utf-8")
+    assert "attachment" in resp.headers["content-disposition"]

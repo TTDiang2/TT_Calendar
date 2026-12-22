@@ -1,19 +1,30 @@
-# 订阅插件开发指南（社区 API 草案 v1）
+# TT Calendar 订阅插件开发手册
 
 > 2026-09 插件化重构后，**任何外部日历源 = 一个插件**，不需要改核心代码。
 > 本文档写给想贡献订阅插件的开发者（开源社区共享时，大家不必重复造轮子）。
+>
+> - 插件仓库（上架 / 下载）：**https://github.com/TTDiang2/TT_Calendar_Plugins**
+> - 应用内入口：顶栏订阅按钮 → **插件市场** tab
+> - 支持形态：单文件 `.py`（旧格式，仍兼容）或**插件包**（`plugin.json` + 入口 `.py` + 数据/资源文件，v3.1+，推荐带数据文件的插件）
 
 ## 1. 插件是什么
 
-一个插件就是一个 Python 文件，内含一个 `Source` 子类。把文件放进应用的
-`plugins/` 目录（源码模式项目根 / 打包模式 exe 旁），重启即自动注册。
+一个插件是一个 `Source` 子类。目前支持两种放置方式（都会在重启 / 重载后自动注册）：
+
+- **单文件**：`plugins/my_holiday.py`
+- **插件包**：`plugins/my_holiday/` 目录，里面放 `plugin.json`（manifest）、入口 `.py` 与数据文件（如 `holidays_data.json`）
+
 事件会自动：出现在对应图层、参与订阅刷新调度、右侧详情面板按你的
 `field_specs` 渲染字段。
 
 ```
 TT_Calendar/
 ├─ plugins/
-│  └─ my_holiday.py      ← 你的插件（也可整理成 pip 包，声明 Source 子类即可）
+│  ├─ my_holiday.py             ← 单文件插件
+│  └─ my_holiday/               ← 插件包（多文件）
+│     ├─ plugin.json
+│     ├─ my_holiday.py          ← entry
+│     └─ my_holiday_data.json
 ```
 
 ## 2. 最小实现
@@ -234,6 +245,22 @@ plugins/holidays/
 - `jisilu.py`：最简（无 field_specs）
 - `investing.py`：完整（curl_cffi CF 绕过 + cookie + 图层播种迁移 + field_specs + 事件字段 UI 规格）
 - `holidays/`：插件包范例（`py + json` 多文件，含 21 个图层与年度快照）
+
+### 6.3 提交到插件仓库（上架流程）
+
+1. Fork / clone 插件仓库：`https://github.com/TTDiang2/TT_Calendar_Plugins`
+2. 放入你的插件：
+   - 单文件：仓库根放 `<name>.py`（`source_id` 全局唯一）
+   - 插件包：仓库根建 `<source_id>/` 目录，放入 `plugin.json`、`entry` 指向的 `.py` 与数据文件（目录名必须等于 `source_id`）
+3. 生成索引与包产物（**不要手改 `registry.json`**）：
+
+   ```bash
+   python tools/gen_registry.py
+   # 会更新 registry.json；插件包还会生成确定性的 <source_id>.zip
+   ```
+
+4. 提交 PR；CI 会运行 `python tools/gen_registry.py --check` 与插件测试，防止索引与代码漂移
+5. 合并后，应用内打开 **订阅 → 插件市场** 点「刷新列表」即可看到并安装
 
 ## 7. 测试建议
 

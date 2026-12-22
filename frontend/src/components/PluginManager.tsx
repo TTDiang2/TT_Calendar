@@ -1,9 +1,9 @@
 /* eslint-disable no-restricted-syntax -- 插件市场是高级功能，文案中英并列，避免为 8 种语言各写一套 */
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Check, Download, FileUp, FolderOpen, Loader2, Puzzle, RefreshCw, Trash2 } from 'lucide-react'
+import { AlertTriangle, BookOpen, Check, Download, ExternalLink, FileUp, FolderOpen, Loader2, Puzzle, RefreshCw, Trash2 } from 'lucide-react'
 import {
-  getPlugins, getVersionInfo, installPlugin, installPluginFromFile, reloadPlugins, uninstallPlugin,
+  getPlugins, getPluginGuide, getVersionInfo, installPlugin, installPluginFromFile, reloadPlugins, uninstallPlugin,
   type PluginMarketItem,
 } from '../api/client'
 import { activeLang } from '../i18n'
@@ -43,6 +43,10 @@ function text() {
         installFromFile: '从本地文件安装',
         installFromFileHint: '选一个 .py 或 .zip 插件文件。网络连不上插件源时用这个。',
         installedFromFile: '已安装',
+        repo: '插件仓库',
+        devGuide: '下载开发手册',
+        devGuideHint: '含插件规范、插件包格式与上架流程（离线可看）',
+        guideFailed: '手册下载失败',
       }
     : {
         sectionTitle: 'Plugins',
@@ -75,6 +79,10 @@ function text() {
         installFromFile: 'Install from file',
         installFromFileHint: 'Pick a .py or .zip plugin file. Use this when the registry is unreachable.',
         installedFromFile: 'Installed',
+        repo: 'Plugin repo',
+        devGuide: 'Download dev guide',
+        devGuideHint: 'Plugin spec, bundle format and publishing steps (works offline)',
+        guideFailed: 'Guide download failed',
       }
 }
 
@@ -96,6 +104,7 @@ export function PluginManager() {
   const [pending, setPending] = useState<PluginMarketItem | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [guideErr, setGuideErr] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const refreshSources = () => {
@@ -144,6 +153,33 @@ export function PluginManager() {
       await navigator.clipboard.writeText(path).catch(() => undefined)
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
+    }
+  }
+
+  const repoUrl = data?.repo_url ?? 'https://github.com/TTDiang2/TT_Calendar_Plugins'
+  const openRepo = async () => {
+    try {
+      const { openUrl } = await import('@tauri-apps/plugin-opener')
+      await openUrl(repoUrl)
+    } catch {
+      window.open(repoUrl, '_blank', 'noopener')
+    }
+  }
+  const downloadGuide = async () => {
+    setGuideErr(null)
+    try {
+      const md = await getPluginGuide()
+      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'tt-calendar-plugin-guide.md'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (e) {
+      setGuideErr(e instanceof Error ? e.message : c.guideFailed)
     }
   }
 
@@ -316,7 +352,7 @@ export function PluginManager() {
         </div>
       )}
 
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
         <button
           onClick={() => reloadMut.mutate()}
           disabled={reloadMut.isPending}
@@ -325,7 +361,23 @@ export function PluginManager() {
           {reloadMut.isPending ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />}
           {reloadMut.isSuccess ? c.reloaded : c.reload}
         </button>
+        <button
+          onClick={openRepo}
+          className="inline-flex items-center gap-1 text-[11px] cal-muted hover:text-blue-600 hover:underline"
+          title={repoUrl}
+        >
+          <ExternalLink size={11} /> {c.repo}
+        </button>
+        <button
+          onClick={downloadGuide}
+          className="inline-flex items-center gap-1 text-[11px] cal-muted hover:text-blue-600 hover:underline"
+          title={c.devGuideHint}
+        >
+          <BookOpen size={11} /> {c.devGuide}
+        </button>
+        {guideErr && <span className="text-[11px] text-red-500">{c.guideFailed}: {guideErr}</span>}
       </div>
+      <p className="mt-1 text-[11px] cal-muted">{c.devGuideHint}</p>
     </section>
   )
 }

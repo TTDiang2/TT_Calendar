@@ -62,6 +62,9 @@ PLUGIN_NAME_RE = re.compile(r"^[a-z0-9_]+$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 # 插件包安装后写入的标记（记录 zip 的 sha256，供更新检测；不属于插件自身文件）
 BUNDLE_MARKER = ".tt_installed.json"
+GUIDE_FILENAME = "SUBSCRIPTION_PLUGIN_GUIDE.md"
+REPO_URL = f"https://github.com/{REPO_PATH}"
+GUIDE_URL = "/api/plugins/guide"
 
 
 def _mirror_urls(url: str) -> list[str]:
@@ -651,6 +654,8 @@ def list_plugins() -> dict[str, Any]:
             "error": "offline",
             "plugins": [],
             "registry_url": REGISTRY_URL,
+            "repo_url": REPO_URL,
+            "guide_url": GUIDE_URL,
         }
 
     items: list[dict[str, Any]] = []
@@ -704,8 +709,34 @@ def list_plugins() -> dict[str, Any]:
         "offline": False,
         "plugins": items,
         "registry_url": REGISTRY_URL,
+        "repo_url": REPO_URL,
+        "guide_url": GUIDE_URL,
         "cache_age_seconds": _cache_age(),
     }
+
+
+def guide_path() -> Path | None:
+    """插件开发手册的磁盘位置（源码态在 docs/，打包态由 PyInstaller datas 带进 _internal/docs/）。"""
+    candidates: list[Path] = []
+    if getattr(sys, "frozen", False):
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            candidates.append(Path(meipass) / "docs" / GUIDE_FILENAME)
+        exe_dir = Path(sys.executable).resolve().parent
+        candidates.append(exe_dir / "docs" / GUIDE_FILENAME)
+        candidates.append(exe_dir / "_internal" / "docs" / GUIDE_FILENAME)
+    candidates.append(Path(__file__).resolve().parent.parent / "docs" / GUIDE_FILENAME)
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def guide_text() -> str:
+    path = guide_path()
+    if path is None:
+        raise FileNotFoundError(f"找不到插件开发手册：{GUIDE_FILENAME}")
+    return path.read_text(encoding="utf-8")
 
 
 def reload_all() -> dict[str, Any]:

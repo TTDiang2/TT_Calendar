@@ -5,6 +5,7 @@ import { PluginManager } from '../PluginManager'
 
 const api = vi.hoisted(() => ({
   getPlugins: vi.fn(),
+  getPluginGuide: vi.fn(),
   getVersionInfo: vi.fn(),
   installPlugin: vi.fn(),
   installPluginFromFile: vi.fn(),
@@ -78,6 +79,24 @@ describe('PluginManager', () => {
     fireEvent.click(screen.getByRole('button', { name: /确认卸载|Confirm/ }))
     await waitFor(() => expect(api.uninstallPlugin).toHaveBeenCalled())
     expect(api.uninstallPlugin.mock.calls[0][0]).toBe('demo_source')
+  })
+
+  it('提供插件仓库入口与开发手册下载', async () => {
+    api.getPlugins.mockResolvedValue({ ok: true, offline: false, plugins: [], registry_url: '', repo_url: 'https://github.com/TTDiang2/TT_Calendar_Plugins' })
+    api.getPluginGuide.mockResolvedValue('# TT Calendar 订阅插件开发手册')
+    const createUrl = vi.fn(() => 'blob:guide')
+    const revokeUrl = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', { value: createUrl, configurable: true })
+    Object.defineProperty(URL, 'revokeObjectURL', { value: revokeUrl, configurable: true })
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    mount()
+
+    expect(await screen.findByRole('button', { name: /插件仓库|Plugin repo/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /下载开发手册|Download dev guide/ }))
+    await waitFor(() => expect(api.getPluginGuide).toHaveBeenCalled())
+    expect(createUrl).toHaveBeenCalled()
+    expect(clickSpy).toHaveBeenCalled()
+    clickSpy.mockRestore()
   })
 
   it('离线且无缓存时给出提示', async () => {
